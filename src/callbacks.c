@@ -32,6 +32,7 @@
 #include "drawing.h"
 #include "build-config.h"
 #include "coordlist_ops.h"
+#include "shapebounds.h"
 
 gboolean on_expose (GtkWidget *widget,
 		    cairo_t* cr,
@@ -244,6 +245,58 @@ void on_clientapp_selection_received (GtkWidget *widget,
 static float line_thickener = 0;
 
 
+/* Line, Rect and Circle are redrawn whole on every motion (a live preview). */
+static gboolean is_shape (GromitPaintType type)
+{
+  return type == GROMIT_LINE || type == GROMIT_RECT || type == GROMIT_CIRCLE;
+}
+
+/* Stroke width for a pen pressure. Shapes ignore pressure: being redrawn on
+   every motion, they would otherwise take the pressure at the moment the pen
+   lifts, which is near zero, and come out thinner than configured. */
+static gdouble stroke_width (GromitDeviceData *devdata, gdouble pressure)
+{
+  GromitPaintContext *ctx = devdata->cur_context;
+  if (is_shape (ctx->type))
+    pressure = 1;
+  gdouble width = CLAMP (pressure + line_thickener, 0, 1) *
+                  (double) (ctx->width - ctx->minwidth) + ctx->minwidth;
+  return MIN (width, (gdouble) ctx->maxwidth);
+}
+
+/* Undo the previous shape preview: restore the area it covered from the
+   copy taken at pen-down, and repaint only that area. */
+static void restore_shape_preview (GromitData *data, GromitDeviceData *devdata)
+{
+  if (!devdata->has_preview)
+    return;
+  GdkRectangle *r = &devdata->preview_rect;
+  cairo_t *cr = cairo_create (data->backbuffer);
+  gdk_cairo_rectangle (cr, r);
+  cairo_clip (cr);
+  cairo_set_source_surface (cr, data->aux_backbuffer, 0, 0);
+  cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
+  cairo_paint (cr);
+  cairo_destroy (cr);
+  gdk_window_invalidate_rect (gtk_widget_get_window (data->win), r, FALSE);
+  devdata->has_preview = FALSE;
+}
+
+/* Remember what the shape preview just drawn to (x, y) covers. */
+static void remember_shape_preview (GromitData *data, GromitDeviceData *devdata,
+                                    gdouble x, gdouble y)
+{
+  GromitPaintContext *ctx = devdata->cur_context;
+  gboolean line = ctx->type == GROMIT_LINE;
+  devdata->preview_rect = shape_preview_bounds (
+    ctx->type == GROMIT_CIRCLE, devdata->lastx, devdata->lasty, x, y,
+    data->maxwidth,
+    line ? ctx->arrowsize * ctx->width : 0,
+    line && ctx->showlength ? ctx->textsize : 0);
+  devdata->has_preview = TRUE;
+}
+
+
 gboolean on_buttonpress (GtkWidget *win, 
 			 GdkEventButton *ev,
 			 gpointer user_data)
@@ -261,15 +314,6 @@ gboolean on_buttonpress (GtkWidget *win,
   if (!devdata->is_grabbed)
     return FALSE;
 
-  if (gdk_device_get_source(gdk_event_get_source_device((GdkEvent *)ev)) == GDK_SOURCE_PEN) {
-      /* Do not drop unprocessed motion events. Smoother drawing for pens of tablets. */
-      gdk_window_set_event_compression(gtk_widget_get_window(data->win), FALSE);
-  } else {
-      /* For all other source types, set back to default. Otherwise, lines were only
-	 fully drawn to the end on button release. */
-      gdk_window_set_event_compression(gtk_widget_get_window(data->win), TRUE);
-  }
-
   /* See GdkModifierType. Am I fixing a Gtk misbehaviour???  */
   ev->state |= 1 << (ev->button + 7);
 
@@ -279,6 +323,17 @@ gboolean on_buttonpress (GtkWidget *win,
     select_tool (data, ev->device, gdk_event_get_source_device ((GdkEvent *) ev), ev->state);
 
   GromitPaintType type = devdata->cur_context->type;
+
+  if (gdk_device_get_source(gdk_event_get_source_device((GdkEvent *)ev)) == GDK_SOURCE_PEN
+      && !is_shape (type)) {
+      /* Do not drop unprocessed motion events. Smoother drawing for pens of tablets.
+         Shapes only need the latest position: they are redrawn whole anyway. */
+      gdk_window_set_event_compression(gtk_widget_get_window(data->win), FALSE);
+  } else {
+      /* For all other source types, set back to default. Otherwise, lines were only
+	 fully drawn to the end on button release. */
+      gdk_window_set_event_compression(gtk_widget_get_window(data->win), TRUE);
+  }
 
   // store original state to have dynamic update of line and rect
   if (type == GROMIT_LINE || type == GROMIT_RECT || type == GROMIT_SMOOTH || type == GROMIT_ORTHOGONAL || type == GROMIT_CIRCLE)
@@ -293,16 +348,15 @@ gboolean on_buttonpress (GtkWidget *win,
   snap_undo_state (data);
 
   gdk_event_get_axis ((GdkEvent *) ev, GDK_AXIS_PRESSURE, &pressure);
-  data->maxwidth = (CLAMP (pressure + line_thickener, 0, 1) *
-		    (double) (devdata->cur_context->width -
-			      devdata->cur_context->minwidth) +
-		    devdata->cur_context->minwidth);
+  data->maxwidth = stroke_width (devdata, pressure);
 
-  if(data->maxwidth > devdata->cur_context->maxwidth)
-    data->maxwidth = devdata->cur_context->maxwidth;
-
+  devdata->has_preview = FALSE;
   if (ev->button <= 5)
-    draw_line (data, ev->device, ev->x, ev->y, ev->x, ev->y);
+    {
+      draw_line (data, ev->device, ev->x, ev->y, ev->x, ev->y);
+      if (is_shape (type)) /* the first motion replaces this dot */
+        remember_shape_preview (data, devdata, ev->x, ev->y);
+    }
 
   coord_list_prepend (data, ev->device, ev->x, ev->y, data->maxwidth);
 
@@ -350,13 +404,7 @@ gboolean on_motion (GtkWidget *win,
                                    GDK_AXIS_PRESSURE, &pressure);
               if (pressure > 0)
                 {
-                  data->maxwidth = (CLAMP (pressure + line_thickener, 0, 1) *
-                                    (double) (devdata->cur_context->width -
-                                              devdata->cur_context->minwidth) +
-                                    devdata->cur_context->minwidth);
-
-                  if(data->maxwidth > devdata->cur_context->maxwidth)
-                    data->maxwidth = devdata->cur_context->maxwidth;
+                  data->maxwidth = stroke_width (devdata, pressure);
 
                   gdk_device_get_axis(ev->device, coords[i]->axes,
                                       GDK_AXIS_X, &x);
@@ -381,21 +429,12 @@ gboolean on_motion (GtkWidget *win,
 
   if (pressure > 0)
     {
-      data->maxwidth = (CLAMP (pressure + line_thickener, 0, 1) *
-			(double) (devdata->cur_context->width -
-				  devdata->cur_context->minwidth) +
-			devdata->cur_context->minwidth);
-
-      if(data->maxwidth > devdata->cur_context->maxwidth)
-	data->maxwidth = devdata->cur_context->maxwidth;
+      data->maxwidth = stroke_width (devdata, pressure);
 
       if(devdata->motion_time > 0)
 	{
-          if (type == GROMIT_LINE || type == GROMIT_RECT || type == GROMIT_CIRCLE) {
-            copy_surface(data->backbuffer, data->aux_backbuffer);
-            GdkRectangle rect = {0, 0, data->width, data->height};
-            gdk_window_invalidate_rect(gtk_widget_get_window(data->win), &rect, 0);
-          }
+          if (is_shape (type))
+            restore_shape_preview (data, devdata);
           if (type == GROMIT_LINE)
             {
               GromitArrowType atype = devdata->cur_context->arrow_type;
@@ -426,6 +465,8 @@ gboolean on_motion (GtkWidget *win,
               float radius = sqrt(pow(ev->x - devdata->lastx, 2) + pow(ev->y - devdata->lasty, 2));
               draw_circle (data, ev->device, devdata->lastx, devdata->lasty, radius);
             }
+          if (is_shape (type))
+            remember_shape_preview (data, devdata, ev->x, ev->y);
           else
             {
               draw_line (data, ev->device, devdata->lastx, devdata->lasty, ev->x, ev->y);
@@ -499,9 +540,7 @@ gboolean on_buttonrelease (GtkWidget *win,
     {
       float radius = sqrt(pow(ev->x - devdata->lastx, 2) + pow(ev->y - devdata->lasty, 2));
 
-      copy_surface(data->backbuffer, data->aux_backbuffer);
-      GdkRectangle rect = {0, 0, data->width, data->height};
-      gdk_window_invalidate_rect(gtk_widget_get_window(data->win), &rect, 0);
+      restore_shape_preview (data, devdata);
 
       draw_circle (data, ev->device, devdata->lastx, devdata->lasty, radius);
     }

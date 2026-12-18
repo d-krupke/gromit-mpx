@@ -63,6 +63,8 @@ set(sources
     src/main.h
     src/input.c
     src/input.h
+    src/shapebounds.c
+    src/shapebounds.h
 )
 
 add_executable(${target_name} ${sources})
@@ -75,6 +77,12 @@ target_link_libraries(${target_name}
     ${lz4_LIBRARIES}
     -lm
 )
+
+# Unit tests for the GUI-independent parts (run with `ctest`).
+enable_testing()
+add_executable(test_shapebounds test/test_shapebounds.c src/shapebounds.c)
+target_link_libraries(test_shapebounds ${gtk3_LIBRARIES} m)
+add_test(NAME shapebounds COMMAND test_shapebounds)
 
 
 GETTEXT_PROCESS_PO_FILES(de ALL PO_FILES po/de.po)

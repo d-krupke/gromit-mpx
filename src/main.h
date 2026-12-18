@@ -114,6 +114,8 @@ typedef struct
   gboolean     is_grabbed;
   gboolean     was_grabbed;
   GdkDevice*   lastslave;
+  GdkRectangle preview_rect;   /* area of the current Line/Rect/Circle preview */
+  gboolean     has_preview;
 } GromitDeviceData;
 
 
