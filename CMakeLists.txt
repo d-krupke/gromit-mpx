@@ -67,6 +67,8 @@ set(sources
     src/toolslot.h
     src/tooledit.c
     src/tooledit.h
+    src/penspec.c
+    src/penspec.h
     src/panel.c
     src/panel.h
     src/panel_private.h
@@ -95,6 +97,9 @@ add_test(NAME toolslot COMMAND test_toolslot)
 add_executable(test_shapebounds test/test_shapebounds.c src/shapebounds.c)
 target_link_libraries(test_shapebounds ${gtk3_LIBRARIES} m)
 add_test(NAME shapebounds COMMAND test_shapebounds)
+add_executable(test_penspec test/test_penspec.c src/penspec.c)
+target_link_libraries(test_penspec ${gtk3_LIBRARIES})
+add_test(NAME penspec COMMAND test_penspec)
 
 
 GETTEXT_PROCESS_PO_FILES(de ALL PO_FILES po/de.po)

@@ -59,6 +59,8 @@
 #define GA_DATA       gdk_atom_intern ("Gromit/data", FALSE)
 #define GA_TOGGLEDATA gdk_atom_intern ("Gromit/toggledata", FALSE)
 #define GA_LINEDATA   gdk_atom_intern ("Gromit/linedata", FALSE)
+#define GA_PEN        gdk_atom_intern ("Gromit/pen", FALSE)
+#define GA_PENDATA    gdk_atom_intern ("Gromit/pendata", FALSE)
 
 #define GROMIT_MAX_UNDO 100
 

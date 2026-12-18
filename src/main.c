@@ -33,6 +33,7 @@
 #include "coordlist_ops.h"
 #include "panel.h"
 #include "tooledit.h"
+#include "penspec.h"
 
 
 
@@ -792,6 +793,7 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   gtk_selection_add_target (data->win, GA_CONTROL, GA_REDO, 9);
   gtk_selection_add_target (data->win, GA_CONTROL, GA_LINE, 10);
   gtk_selection_add_target (data->win, GA_CONTROL, GA_EDIT, 11);
+  gtk_selection_add_target (data->win, GA_CONTROL, GA_PEN, 12);
 
 
 
@@ -1233,6 +1235,24 @@ int main_client (int argc, char **argv, GromitData *data)
          {
            action = GA_EDIT;
          }
+       else if (strcmp (arg, "--pen") == 0)
+         {
+           /* validate here so a bad spec fails with an exit code */
+           PenSpec spec;
+           gchar *error = NULL;
+           if (i+1 < argc && pen_spec_parse (argv[i+1], &spec, &error))
+             {
+               data->clientdata = argv[i+1];
+               action = GA_PEN;
+             }
+           else
+             {
+               g_printerr ("--pen: %s\n", error ? error : "requires a spec, e.g. \"color=red width=8 type=pen\"");
+               g_free (error);
+               wrong_arg = TRUE;
+             }
+           ++i;
+         }
        else
          {
            g_printerr ("Unknown Option to control a running Gromit-MPX process: \"%s\"\n", arg);
@@ -1320,6 +1340,7 @@ int main (int argc, char **argv)
   gtk_selection_owner_set (data->win, GA_DATA, GDK_CURRENT_TIME);
   gtk_selection_add_target (data->win, GA_DATA, GA_TOGGLEDATA, 1007);
   gtk_selection_add_target (data->win, GA_DATA, GA_LINEDATA, 1008);
+  gtk_selection_add_target (data->win, GA_DATA, GA_PENDATA, 1009);
 
 
 

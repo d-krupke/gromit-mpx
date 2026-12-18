@@ -102,6 +102,12 @@ Usage:
         eg: gromit-mpx -l 200 200 400 400 '#C4A7E7' 6	
     gromit-mpx --edit
         will open the control panel at the pointer (toggles it if open)
+    gromit-mpx --pen "<key=value> ..."
+        will change the main tool (the one used without extra buttons).
+        Keys, all optional: color=<colour>, width=<1..500>,
+        type=<pen|line|rect|circle|smooth|orthogonal|eraser|recolor>,
+        arrow=<on|off>, and draw=on to start drawing afterwards.
+        eg: gromit-mpx --pen "color=#e01b24 width=8 type=line arrow=on draw=on"
 
 If activated Gromit-MPX prevents you from using other programs with the
 mouse. You can press the button and paint on the screen. Key presses

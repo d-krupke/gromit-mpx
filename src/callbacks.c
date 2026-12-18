@@ -35,6 +35,7 @@
 #include "panel.h"
 #include "shapebounds.h"
 #include "tooledit.h"
+#include "penspec.h"
 
 gboolean on_expose (GtkWidget *widget,
 		    cairo_t* cr,
@@ -218,7 +219,8 @@ void on_clientapp_selection_get (GtkWidget          *widget,
     g_printerr("DEBUG: clientapp received request.\n");  
 
 
-  if (gtk_selection_data_get_target(selection_data) == GA_TOGGLEDATA || gtk_selection_data_get_target(selection_data) == GA_LINEDATA)
+  if (gtk_selection_data_get_target(selection_data) == GA_TOGGLEDATA || gtk_selection_data_get_target(selection_data) == GA_LINEDATA
+      || gtk_selection_data_get_target(selection_data) == GA_PENDATA)
     {
       ans = data->clientdata;
     }
@@ -608,6 +610,13 @@ void on_mainapp_selection_get (GtkWidget          *widget,
                              GA_LINEDATA, time);
       gtk_main(); /* Wait for the response */
     }
+  else if(action == GA_PEN)
+    {
+      /* ask back client for the pen spec */
+      gtk_selection_convert (data->win, GA_DATA,
+                             GA_PENDATA, time);
+      gtk_main(); /* Wait for the response */
+    }
   else if (action == GA_VISIBILITY)
     toggle_visibility (data);
   else if (action == GA_CLEAR)
@@ -629,6 +638,36 @@ void on_mainapp_selection_get (GtkWidget          *widget,
   gtk_selection_data_set (selection_data,
                           gtk_selection_data_get_target(selection_data),
                           8, (guchar*)uri, strlen (uri));
+}
+
+
+/* `gromit-mpx --pen SPEC`: change the main tool, optionally start drawing.
+   The client already validated the spec; re-parse since it crossed processes. */
+static void apply_pen_spec (GromitData *data, const gchar *text)
+{
+  PenSpec spec;
+  gchar *error = NULL;
+  if (!pen_spec_parse (text, &spec, &error))
+    {
+      g_printerr ("ERROR: --pen: %s\n", error);
+      g_free (error);
+      return;
+    }
+  if (data->debug)
+    g_printerr ("DEBUG: mainapp got pen spec '%s'\n", text);
+
+  if (spec.has_type)
+    tool_edit_set_type (data, TOOL_EDIT_MAIN_KEY, spec.type);
+  if (spec.has_color)
+    tool_edit_set_color (data, TOOL_EDIT_MAIN_KEY, &spec.color);
+  if (spec.has_width)
+    tool_edit_set_width (data, TOOL_EDIT_MAIN_KEY, spec.width);
+  if (spec.has_arrow)
+    tool_edit_set_arrow (data, TOOL_EDIT_MAIN_KEY, spec.arrow);
+  panel_refresh (data);
+
+  if (spec.draw)
+    panel_leave_edit (data, TRUE);
 }
 
 
@@ -677,6 +716,8 @@ void on_mainapp_selection_received (GtkWidget *widget,
 		g_printerr("ERROR: No device at index %ld.\n", (long)dev_nr);
 	    }
         }
+      else if (gtk_selection_data_get_target(selection_data) == GA_PENDATA)
+        apply_pen_spec (data, (const gchar *) gtk_selection_data_get_data (selection_data));
       else if (gtk_selection_data_get_target(selection_data) == GA_LINEDATA) 
 	{
 
