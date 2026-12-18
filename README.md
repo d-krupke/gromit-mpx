@@ -8,6 +8,21 @@
 
 [<img src="https://flathub.org/api/badge?svg&light" width="190px" />](https://flathub.org/apps/details/net.christianbeier.Gromit-MPX)
 
+> **About this fork.** This is a fork of
+> [Gromit-MPX](https://github.com/bk138/gromit-mpx) by Christian Beier.
+> Changes made here (December 2026, Dominik Krupke):
+>
+> * a [control panel](#control-panel) for changing tools with the pen or
+>   mouse, opened with `gromit-mpx --edit`, `EDITKEY` or `PANELBUTTON`;
+> * `gromit-mpx --pen` to switch the main tool of a running instance;
+> * a [StreamController plugin](integrations/streamcontroller) for
+>   predefined pens on a Stream Deck;
+> * smoother Line/Rect/Circle drawing with a tablet, at the configured
+>   width regardless of pen pressure;
+> * GNOME hotkeys are now removed reliably on `--quit`.
+>
+> The badges and links below refer to the upstream project.
+
 Gromit-MPX is an on-screen annotation tool that works with any Unix
 desktop environment under X11 as well as Wayland.
 
@@ -436,5 +451,9 @@ proprietary tools like *ZoomIt*, *ScreenMarker* or *EpicPen*.
 Like the original Gromit, this program is distributed under the Gnu
 General Public License.  See the file `COPYING` for details.  Thanks
 to Simon for the groundwork done!
+
+The StreamController plugin in `integrations/streamcontroller` is a
+separate program and is licensed under the GPL version 3 or later; see
+its `LICENSE`.
 
 ---[Christian Beier](mailto:gromit-mpx@christianbeier.net)
