@@ -59,6 +59,11 @@ static gboolean get_are_some_grabbed(GromitData *data)
     return some_grabbed;
 }
 
+gboolean input_is_drawing(GromitData *data)
+{
+    return get_are_some_grabbed(data);
+}
+
 static void remove_hotkeys_from_compositor(GromitData *data) {
     char *xdg_current_desktop = getenv("XDG_CURRENT_DESKTOP");
 

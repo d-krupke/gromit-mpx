@@ -55,6 +55,7 @@
 #define GA_UNDO       gdk_atom_intern ("Gromit/undo", FALSE)
 #define GA_REDO       gdk_atom_intern ("Gromit/redo", FALSE)
 #define GA_EDIT       gdk_atom_intern ("Gromit/edit", FALSE)
+#define GA_STATE      gdk_atom_intern ("Gromit/state", FALSE)
 
 #define GA_DATA       gdk_atom_intern ("Gromit/data", FALSE)
 #define GA_TOGGLEDATA gdk_atom_intern ("Gromit/toggledata", FALSE)

@@ -15,6 +15,7 @@
 > * a [control panel](#control-panel) for changing tools with the pen or
 >   mouse, opened with `gromit-mpx --edit`, `EDITKEY` or `PANELBUTTON`;
 > * `gromit-mpx --pen` to switch the main tool of a running instance;
+> * `gromit-mpx --status` to ask a running instance whether it draws;
 > * a [StreamController plugin](integrations/streamcontroller) for
 >   predefined pens on a Stream Deck;
 > * smoother Line/Rect/Circle drawing with a tablet, at the configured
@@ -117,6 +118,9 @@ Usage:
         eg: gromit-mpx -l 200 200 400 400 '#C4A7E7' 6	
     gromit-mpx --edit
         will open the control panel at the pointer (toggles it if open)
+    gromit-mpx --status
+        will print the state, e.g. "mode=draw visible=yes" (mode: draw, edit,
+        off, or stopped if Gromit-MPX is not running)
     gromit-mpx --pen "<key=value> ..."
         will change the main tool (the one used without extra buttons).
         Keys, all optional: color=<colour>, width=<1..500>,

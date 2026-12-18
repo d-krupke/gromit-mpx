@@ -34,6 +34,7 @@
 #include "panel.h"
 #include "tooledit.h"
 #include "penspec.h"
+#include "status.h"
 
 
 
@@ -794,6 +795,7 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   gtk_selection_add_target (data->win, GA_CONTROL, GA_LINE, 10);
   gtk_selection_add_target (data->win, GA_CONTROL, GA_EDIT, 11);
   gtk_selection_add_target (data->win, GA_CONTROL, GA_PEN, 12);
+  gtk_selection_add_target (data->win, GA_CONTROL, GA_STATE, 13);
 
 
 
@@ -1235,6 +1237,10 @@ int main_client (int argc, char **argv, GromitData *data)
          {
            action = GA_EDIT;
          }
+       else if (strcmp (arg, "--status") == 0)
+         {
+           action = GA_STATE;
+         }
        else if (strcmp (arg, "--pen") == 0)
          {
            /* validate here so a bad spec fails with an exit code */
@@ -1354,6 +1360,14 @@ int main (int argc, char **argv)
 
   if (data->client)
     return main_client (argc, argv, data);
+
+  /* `--status` with no instance running: answer instead of starting one */
+  for (int i = 1; i < argc; i++)
+    if (strcmp (argv[i], "--status") == 0)
+      {
+        g_print ("%s\n", GROMIT_STATUS_STOPPED);
+        return 0;
+      }
 
   /* Main application */
   signal(SIGINT, on_signal);

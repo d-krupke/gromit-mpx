@@ -36,6 +36,8 @@
 #include "shapebounds.h"
 #include "tooledit.h"
 #include "penspec.h"
+#include "status.h"
+#include "input.h"
 
 gboolean on_expose (GtkWidget *widget,
 		    cairo_t* cr,
@@ -244,6 +246,12 @@ void on_clientapp_selection_received (GtkWidget *widget,
     data->client = 0;
   else
     data->client = 1;
+
+  /* `--status`: the running instance answered with its status line */
+  if (gtk_selection_data_get_target (selection_data) == GA_STATE
+      && gtk_selection_data_get_length (selection_data) > 0)
+    g_print ("%.*s\n", gtk_selection_data_get_length (selection_data),
+             (const gchar *) gtk_selection_data_get_data (selection_data));
 
   gtk_main_quit ();
 }
@@ -594,6 +602,7 @@ void on_mainapp_selection_get (GtkWidget          *widget,
   GromitData *data = (GromitData *) user_data;
   
   gchar *uri = "OK";
+  gchar *status = NULL;
   GdkAtom action = gtk_selection_data_get_target(selection_data);
 
   if(action == GA_TOGGLE)
@@ -631,6 +640,11 @@ void on_mainapp_selection_get (GtkWidget          *widget,
     redo_drawing (data);
   else if (action == GA_EDIT)
     panel_toggle_edit (data);
+  else if (action == GA_STATE)
+    uri = status = gromit_status_format (
+      gromit_status_mode (panel_is_editing (data), input_is_drawing (data)),
+      /* Gromit also hides an empty overlay; only hidden strokes count */
+      !(data->hidden && data->painted));
   else
     uri = "NOK";
 
@@ -638,6 +652,7 @@ void on_mainapp_selection_get (GtkWidget          *widget,
   gtk_selection_data_set (selection_data,
                           gtk_selection_data_get_target(selection_data),
                           8, (guchar*)uri, strlen (uri));
+  g_free (status);
 }
 
 

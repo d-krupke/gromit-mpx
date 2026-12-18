@@ -69,6 +69,8 @@ set(sources
     src/tooledit.h
     src/penspec.c
     src/penspec.h
+    src/status.c
+    src/status.h
     src/panel.c
     src/panel.h
     src/panel_private.h
@@ -100,6 +102,9 @@ add_test(NAME shapebounds COMMAND test_shapebounds)
 add_executable(test_penspec test/test_penspec.c src/penspec.c)
 target_link_libraries(test_penspec ${gtk3_LIBRARIES})
 add_test(NAME penspec COMMAND test_penspec)
+add_executable(test_status test/test_status.c src/status.c)
+target_link_libraries(test_status ${gtk3_LIBRARIES})
+add_test(NAME status COMMAND test_status)
 
 
 GETTEXT_PROCESS_PO_FILES(de ALL PO_FILES po/de.po)
