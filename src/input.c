@@ -98,6 +98,8 @@ static void remove_hotkeys_from_compositor(GromitData *data) {
 	g_ptr_array_add(other_key_bindings_mutable_array, NULL);
 	gchar **other_key_bindings_array = (gchar **)g_ptr_array_free(other_key_bindings_mutable_array, FALSE);
 	g_settings_set_strv(settings, "custom-keybindings", (const gchar**)other_key_bindings_array);
+	/* dconf writes are asynchronous: flush now, as this runs right before exit on --quit */
+	g_settings_sync();
 
 	g_strfreev(other_key_bindings_array);
 	g_strfreev(key_bindings_array);
