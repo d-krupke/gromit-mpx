@@ -31,6 +31,8 @@
 #include "main.h"
 #include "build-config.h"
 #include "coordlist_ops.h"
+#include "panel.h"
+#include "tooledit.h"
 
 
 
@@ -59,6 +61,7 @@ GromitPaintContext *paint_context_new (GromitData *data,
   context->minwidth = minwidth;
   context->maxwidth = maxwidth;
   context->paint_color = paint_color;
+  context->paint_color_owned = FALSE;
   context->radius = radius;
   context->maxangle = maxangle;
   context->simplify = simplify;
@@ -157,6 +160,8 @@ void paint_context_print (gchar *name,
 void paint_context_free (GromitPaintContext *context)
 {
   cairo_destroy(context->paint_ctx);
+  if (context->paint_color_owned)
+    g_free(context->paint_color);
   if (context->fill_color)
     g_free(context->fill_color);
   g_free (context);
@@ -209,6 +214,7 @@ void show_window (GromitData *data)
         g_printerr ("DEBUG: Showing window.\n");
     }
   gdk_window_raise (gtk_widget_get_window(data->win));
+  panel_raise (data); /* keep the control panel above the overlay */
 }
 
 
@@ -591,6 +597,9 @@ void undo_decompress(GromitData *data, gint undo_slot, cairo_surface_t *surface)
 void main_do_event (GdkEventAny *event,
 		    GromitData  *data)
 {
+  if (panel_filter_event (data, (GdkEvent *) event))
+    return;
+
   guint keycode = ((GdkEventKey *) event)->hardware_keycode;
   if ((event->type == GDK_KEY_PRESS ||
        event->type == GDK_KEY_RELEASE) &&
@@ -782,6 +791,7 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   gtk_selection_add_target (data->win, GA_CONTROL, GA_UNDO, 8);
   gtk_selection_add_target (data->win, GA_CONTROL, GA_REDO, 9);
   gtk_selection_add_target (data->win, GA_CONTROL, GA_LINE, 10);
+  gtk_selection_add_target (data->win, GA_CONTROL, GA_EDIT, 11);
 
 
 
@@ -919,6 +929,8 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   GtkWidget* thinner_lines_item = gtk_menu_item_new_with_label (_("Thinner Lines"));
   GtkWidget* opacity_bigger_item = gtk_menu_item_new_with_label (_("Bigger Opacity"));
   GtkWidget* opacity_lesser_item = gtk_menu_item_new_with_label (_("Lesser Opacity"));
+  GtkWidget* color_item = gtk_menu_item_new_with_label (_("Pen Colour"));
+  GtkWidget* panel_item = gtk_menu_item_new_with_label (_("Edit Tools (Control Panel)"));
   snprintf(labelBuf, sizeof(labelBuf), _("Undo (%s)"), data->undo_keyval);
   GtkWidget* undo_item = gtk_menu_item_new_with_label (labelBuf);
   snprintf(labelBuf, sizeof(labelBuf), _("Redo (SHIFT-%s)"), data->undo_keyval);
@@ -944,6 +956,8 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   gtk_menu_shell_append (GTK_MENU_SHELL (menu), thinner_lines_item);
   gtk_menu_shell_append (GTK_MENU_SHELL (menu), opacity_bigger_item);
   gtk_menu_shell_append (GTK_MENU_SHELL (menu), opacity_lesser_item);
+  gtk_menu_shell_append (GTK_MENU_SHELL (menu), color_item);
+  gtk_menu_shell_append (GTK_MENU_SHELL (menu), panel_item);
   gtk_menu_shell_append (GTK_MENU_SHELL (menu), undo_item);
   gtk_menu_shell_append (GTK_MENU_SHELL (menu), redo_item);
 
@@ -1002,6 +1016,9 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   g_signal_connect(G_OBJECT (opacity_lesser_item), "activate",
 		   G_CALLBACK (on_opacity_lesser),
 		   data);
+  g_signal_connect(G_OBJECT (panel_item), "activate",
+		   G_CALLBACK (on_toggle_panel),
+		   data);
   g_signal_connect(G_OBJECT (undo_item), "activate",
 		   G_CALLBACK (on_undo),
 		   data);
@@ -1034,6 +1051,8 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   gtk_widget_show (thinner_lines_item);
   gtk_widget_show (opacity_bigger_item);
   gtk_widget_show (opacity_lesser_item);
+  gtk_widget_show (color_item);
+  gtk_widget_show (panel_item);
   gtk_widget_show (undo_item);
   gtk_widget_show (redo_item);
 
@@ -1049,6 +1068,25 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
 
 
   app_indicator_set_menu (data->trayicon, GTK_MENU(menu));
+
+  /*
+    Build the colour menu: recolours the main tool (pen tip / left button)
+   */
+  GtkWidget *color_menu = gtk_menu_new ();
+  gtk_menu_item_set_submenu(GTK_MENU_ITEM(color_item), color_menu);
+  guint n_swatches;
+  const ToolSwatch *swatches = tool_palette (&n_swatches);
+  for (guint i = 0; i < n_swatches; i++)
+    {
+      GdkRGBA *rgba = g_new (GdkRGBA, 1);
+      gdk_rgba_parse (rgba, swatches[i].spec);
+      GtkWidget *item = gtk_menu_item_new_with_label (_(swatches[i].name));
+      g_object_set_data_full (G_OBJECT (item), "rgba", rgba, g_free);
+      g_signal_connect (G_OBJECT (item), "activate",
+			G_CALLBACK (on_main_tool_color), data);
+      gtk_menu_shell_append (GTK_MENU_SHELL (color_menu), item);
+      gtk_widget_show (item);
+    }
 
   /*
     Build the support menu
@@ -1078,6 +1116,8 @@ void setup_main_app (GromitData *data, int argc, char ** argv)
   gtk_widget_show(support_patreon_item);
   gtk_widget_show(support_paypal_item);
 
+  /* CONTROL PANEL (needs the parsed tools and the keyfile settings) */
+  panel_init (data);
 
   if(data->show_intro_on_startup)
       on_intro(NULL, data);
@@ -1188,6 +1228,10 @@ int main_client (int argc, char **argv, GromitData *data)
                 strcmp (arg, "--redo") == 0)
          {
            action = GA_REDO;
+         }
+       else if (strcmp (arg, "--edit") == 0)
+         {
+           action = GA_EDIT;
          }
        else
          {
@@ -1302,6 +1346,7 @@ int main (int argc, char **argv)
 
 void indicate_active(GromitData *data, gboolean YESNO)
 {
+    panel_set_active(data, YESNO);
     if(YESNO)
 	app_indicator_set_icon(data->trayicon, "net.christianbeier.Gromit-MPX.active");
     else

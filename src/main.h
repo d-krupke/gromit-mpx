@@ -54,6 +54,7 @@
 #define GA_RELOAD     gdk_atom_intern ("Gromit/reload", FALSE)
 #define GA_UNDO       gdk_atom_intern ("Gromit/undo", FALSE)
 #define GA_REDO       gdk_atom_intern ("Gromit/redo", FALSE)
+#define GA_EDIT       gdk_atom_intern ("Gromit/edit", FALSE)
 
 #define GA_DATA       gdk_atom_intern ("Gromit/data", FALSE)
 #define GA_TOGGLEDATA gdk_atom_intern ("Gromit/toggledata", FALSE)
@@ -99,6 +100,7 @@ typedef struct
   gdouble         pressure;
   gfloat          textsize;
   gboolean        showlength;
+  gboolean        paint_color_owned; /* paint_color freed with the context */
 } GromitPaintContext;
 
 typedef struct
@@ -146,6 +148,8 @@ typedef struct
   GromitPaintContext *default_eraser;
  
   GHashTable  *tool_config;
+  GHashTable  *tool_overrides;  /* runtime tool edits, see tooledit.h */
+  struct _GromitPanel *panel;   /* control panel, see panel.h */
 
   cairo_surface_t *backbuffer;
   /* Auxiliary backbuffer for tools like LINE or RECT */
@@ -176,6 +180,11 @@ typedef struct
   gint   undo_head, undo_depth, redo_depth;
 
   gboolean show_intro_on_startup;
+
+  /* control panel state, persisted in gromit-mpx.ini */
+  gint     panel_x, panel_y;   /* -1: automatic placement */
+  guint    panel_button;       /* press while drawing: panel, 0 = off (PANELBUTTON) */
+  gchar   *edit_accel;         /* GNOME shortcut for --edit, NULL = none (EDITKEY) */
 
 } GromitData;
 

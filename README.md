@@ -100,6 +100,8 @@ Usage:
     gromit-mpx --line <startX> <startY> <endX> <endY> <color> <thickness>
         will draw a straight line with characteristics specified by the arguments (or "-l")
         eg: gromit-mpx -l 200 200 400 400 '#C4A7E7' 6	
+    gromit-mpx --edit
+        will open the control panel at the pointer (toggles it if open)
 
 If activated Gromit-MPX prevents you from using other programs with the
 mouse. You can press the button and paint on the screen. Key presses
@@ -314,6 +316,36 @@ The decision which tool to use follows a simple policy:
    
 For versions > 1.3, you can also change the [hotkeys from the config](data/gromit-mpx.cfg#L5)
 file by setting the respective `HOTKEY` and/or `UNDOKEY` values.
+
+### Control panel
+
+The control panel changes tools with the pen or mouse, so not every
+colour and size has to be predefined in the config. It edits one tool at a
+time (the main tool, or one bound to a button or modifier): colour,
+size, tool type and arrow head. It also offers undo, redo, clear and the
+overlay opacity. Changes last until Gromit-MPX quits; nothing is written to
+the config file.
+
+Gromit-MPX then has three modes:
+
+| Mode | Panel | Drawing | |
+|------|-------|---------|-|
+| Off  | hidden | off | pen and mouse work as normal |
+| Edit | shown at the pointer | off | change tools in the panel |
+| Draw | hidden | on | |
+
+Open the panel from the tray menu, with `gromit-mpx --edit`, or with these
+optional config entries:
+
+    PANELBUTTON = 2;    # pressing this button while drawing opens the panel
+    EDITKEY = "F10";    # a hotkey for --edit (GNOME), works in every mode
+
+`PANELBUTTON` takes a button number from 2 to 31, e.g. a pen's side
+button; that button then no longer draws. `EDITKEY` takes a GTK
+accelerator such as `"F10"` or `"<Super>e"` and is registered as a GNOME
+custom shortcut; on other desktops, bind `gromit-mpx --edit` to a key in
+the desktop's keyboard settings. Leave the panel with its
+Draw or Off buttons, or by clicking anywhere outside it (back to Draw).
 
 ### Autostart
 

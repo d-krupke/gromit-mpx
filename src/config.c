@@ -39,6 +39,9 @@
 
 static gpointer HOTKEY_SYMBOL_VALUE  = (gpointer) 3;
 static gpointer UNDOKEY_SYMBOL_VALUE = (gpointer) 4;
+/* outside the tool-type range, see the scope-0 symbols in parse_config() */
+static gpointer PANELBUTTON_SYMBOL_VALUE = (gpointer) 100;
+static gpointer EDITKEY_SYMBOL_VALUE = (gpointer) 101;
 
 /*
  * Functions for parsing the Configuration-file
@@ -223,6 +226,8 @@ gboolean parse_config (GromitData *data)
   g_scanner_scope_add_symbol (scanner, 0, "CIRCLE",    (gpointer) GROMIT_CIRCLE);
   g_scanner_scope_add_symbol (scanner, 0, "HOTKEY",               HOTKEY_SYMBOL_VALUE);
   g_scanner_scope_add_symbol (scanner, 0, "UNDOKEY",              UNDOKEY_SYMBOL_VALUE);
+  g_scanner_scope_add_symbol (scanner, 0, "PANELBUTTON",          PANELBUTTON_SYMBOL_VALUE);
+  g_scanner_scope_add_symbol (scanner, 0, "EDITKEY",              EDITKEY_SYMBOL_VALUE);
 
   g_scanner_scope_add_symbol (scanner, 1, "BUTTON1", (gpointer) 1);
   g_scanner_scope_add_symbol (scanner, 1, "BUTTON2", (gpointer) 2);
@@ -253,6 +258,9 @@ gboolean parse_config (GromitData *data)
   scanner->config->scope_0_fallback = 0;
 
   g_scanner_input_file (scanner, file);
+
+  data->panel_button = 0; /* unless set by PANELBUTTON below */
+  g_clear_pointer (&data->edit_accel, g_free); /* ... or EDITKEY */
 
   token = g_scanner_get_next_token (scanner);
   while (token != G_TOKEN_EOF)
@@ -535,7 +543,8 @@ gboolean parse_config (GromitData *data)
         }
       else if (token == G_TOKEN_SYMBOL &&
                (scanner->value.v_symbol == HOTKEY_SYMBOL_VALUE ||
-                scanner->value.v_symbol == UNDOKEY_SYMBOL_VALUE))
+                scanner->value.v_symbol == UNDOKEY_SYMBOL_VALUE ||
+                scanner->value.v_symbol == EDITKEY_SYMBOL_VALUE))
         {
           /*
            * Hot key definition
@@ -568,9 +577,58 @@ gboolean parse_config (GromitData *data)
             {
               data->undo_keyval = g_strdup(scanner->value.v_string);
             }
+          else if (key_type == EDITKEY_SYMBOL_VALUE)
+            {
+              /* a GTK accelerator such as "F9" or "<Super>e" */
+              guint keyval = 0;
+              gtk_accelerator_parse (scanner->value.v_string, &keyval, NULL);
+              if (keyval)
+                data->edit_accel = g_strdup (scanner->value.v_string);
+              else
+                g_printerr ("EDITKEY: cannot parse \"%s\", ignoring.\n",
+                            scanner->value.v_string);
+            }
 
           token = g_scanner_get_next_token(scanner);
 
+          if (token != ';')
+            {
+              g_printerr ("Expected \";\"\n");
+              goto cleanup;
+            }
+        }
+      else if (token == G_TOKEN_SYMBOL &&
+               scanner->value.v_symbol == PANELBUTTON_SYMBOL_VALUE)
+        {
+          /*
+           * Control panel hold button, e.g. PANELBUTTON = 2;
+           */
+          token = g_scanner_get_next_token (scanner);
+          if (token != G_TOKEN_EQUAL_SIGN)
+            {
+              g_scanner_unexp_token (scanner, G_TOKEN_EQUAL_SIGN, NULL,
+                                     NULL, NULL, "aborting", TRUE);
+              goto cleanup;
+            }
+
+          token = g_scanner_get_next_token (scanner);
+          gdouble button;
+          if (token == G_TOKEN_INT)
+            button = scanner->value.v_int;
+          else if (token == G_TOKEN_FLOAT)
+            button = scanner->value.v_float;
+          else
+            {
+              g_scanner_unexp_token (scanner, G_TOKEN_INT, NULL,
+                                     NULL, NULL, "aborting", TRUE);
+              goto cleanup;
+            }
+          if (button >= 2 && button <= 31)
+            data->panel_button = (guint) button;
+          else
+            g_printerr ("PANELBUTTON must be a button number from 2 to 31, ignoring.\n");
+
+          token = g_scanner_get_next_token (scanner);
           if (token != ';')
             {
               g_printerr ("Expected \";\"\n");
@@ -747,6 +805,7 @@ void read_keyfile(GromitData *data)
       set defaults
     */
     data->show_intro_on_startup = KEY_DFLT_SHOW_INTRO_ON_STARTUP;
+    data->panel_x = data->panel_y = -1;
 
     /*
       read actual settings
@@ -768,6 +827,13 @@ void read_keyfile(GromitData *data)
     if(data->opacity == 0)
 	data->opacity = DEFAULT_OPACITY;
 
+    /* control panel; missing keys keep the defaults set above */
+    if (g_key_file_has_key (key_file, "Panel", "X", NULL)
+	&& g_key_file_has_key (key_file, "Panel", "Y", NULL)) {
+	data->panel_x = g_key_file_get_integer (key_file, "Panel", "X", NULL);
+	data->panel_y = g_key_file_get_integer (key_file, "Panel", "Y", NULL);
+    }
+
  cleanup:
     g_free(filename);
     g_key_file_free(key_file);
@@ -784,6 +850,10 @@ void write_keyfile(GromitData *data)
 
     g_key_file_set_boolean (key_file, "General", "ShowIntroOnStartup", data->show_intro_on_startup);
     g_key_file_set_double (key_file, "Drawing", "Opacity", data->opacity);
+    if (data->panel_x >= 0 && data->panel_y >= 0) {
+	g_key_file_set_integer (key_file, "Panel", "X", data->panel_x);
+	g_key_file_set_integer (key_file, "Panel", "Y", data->panel_y);
+    }
 
     // if file exists but is read-only, bail out
     if (access(filename, F_OK) == 0 && access(filename, W_OK) != 0) {

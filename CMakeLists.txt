@@ -63,6 +63,15 @@ set(sources
     src/main.h
     src/input.c
     src/input.h
+    src/toolslot.c
+    src/toolslot.h
+    src/tooledit.c
+    src/tooledit.h
+    src/panel.c
+    src/panel.h
+    src/panel_private.h
+    src/panel_tool.c
+    src/panel_mode.c
     src/shapebounds.c
     src/shapebounds.h
 )
@@ -80,6 +89,9 @@ target_link_libraries(${target_name}
 
 # Unit tests for the GUI-independent parts (run with `ctest`).
 enable_testing()
+add_executable(test_toolslot test/test_toolslot.c src/toolslot.c)
+target_link_libraries(test_toolslot ${gtk3_LIBRARIES})
+add_test(NAME toolslot COMMAND test_toolslot)
 add_executable(test_shapebounds test/test_shapebounds.c src/shapebounds.c)
 target_link_libraries(test_shapebounds ${gtk3_LIBRARIES} m)
 add_test(NAME shapebounds COMMAND test_shapebounds)

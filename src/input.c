@@ -63,7 +63,7 @@ static void remove_hotkeys_from_compositor(GromitData *data) {
     char *xdg_current_desktop = getenv("XDG_CURRENT_DESKTOP");
 
     /* don't do anything when no keys are set at all */
-    if (!data->hot_keycode && !data->undo_keycode)
+    if (!data->hot_keycode && !data->undo_keycode && !data->edit_accel)
 	return;
 
     if (xdg_current_desktop && strstr(xdg_current_desktop, "GNOME") != 0) {
@@ -108,6 +108,39 @@ static void remove_hotkeys_from_compositor(GromitData *data) {
 }
 
 /**
+   Register EDITKEY (control panel) as a GNOME custom keybinding and return
+   its settings path. Unlike the other bindings it runs this very binary,
+   not whatever "gromit-mpx" is first in PATH: --edit is new, and an older
+   installed gromit-mpx would reject it.
+ */
+static gchar *add_edit_key_binding(GromitData *data, guint binding_index) {
+    gchar *path = g_strdup_printf("/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom%u/",
+				  binding_index);
+    GSettings *settings = g_settings_new_with_path("org.gnome.settings-daemon.plugins.media-keys.custom-keybinding",
+						   path);
+    gchar *name = g_strdup_printf("%s --edit", WAYLAND_HOTKEY_PREFIX);
+    gchar *command;
+    if (getenv("FLATPAK_ID")) {
+	command = g_strdup("flatpak run net.christianbeier.Gromit-MPX --edit");
+    } else {
+	gchar *self = g_file_read_link("/proc/self/exe", NULL);
+	gchar *quoted = g_shell_quote(self ? self : "gromit-mpx");
+	command = g_strdup_printf("%s --edit", quoted);
+	g_free(quoted);
+	g_free(self);
+    }
+    g_settings_set_string(settings, "name", name);
+    g_settings_set_string(settings, "command", command);
+    g_settings_set_string(settings, "binding", data->edit_accel);
+    if (data->debug)
+	g_print("DEBUG:   adding '%s' -> %s\n", data->edit_accel, command);
+    g_free(command);
+    g_free(name);
+    g_object_unref(settings);
+    return path;
+}
+
+/**
    Add hotkeys bound to gromit-mpx remote control commands.
    Under (X)Wayland, it is per design not possible to listen for a certain
    hotkey press. While gtk_key_snooper_install() works when an XWayland window
@@ -119,7 +152,7 @@ static void add_hotkeys_to_compositor(GromitData *data) {
     char *xdg_current_desktop = getenv("XDG_CURRENT_DESKTOP");
 
     /* don't do anything when no keys are set at all */
-    if (!data->hot_keycode && !data->undo_keycode)
+    if (!data->hot_keycode && !data->undo_keycode && !data->edit_accel)
 	return;
 
     if (xdg_current_desktop && strstr(xdg_current_desktop, "GNOME") != 0) {
@@ -202,6 +235,10 @@ static void add_hotkeys_to_compositor(GromitData *data) {
 
 	    g_object_unref(settings);
 	}
+
+	if (data->edit_accel)
+	    g_ptr_array_add(new_key_bindings_mutable_array,
+			    add_edit_key_binding(data, binding_index++));
 
 	/*
 	  Convert the mutable bindings array into a static array and apply this to the setting.

@@ -116,6 +116,12 @@ void on_opacity_bigger(GtkMenuItem *menuitem,
 void on_opacity_lesser(GtkMenuItem *menuitem,
 		       gpointer     user_data);
 
+void on_main_tool_color(GtkMenuItem *menuitem,
+			gpointer     user_data);
+
+void on_toggle_panel(GtkMenuItem *menuitem,
+		     gpointer     user_data);
+
 void on_undo(GtkMenuItem *menuitem,
 	     gpointer     user_data);
 

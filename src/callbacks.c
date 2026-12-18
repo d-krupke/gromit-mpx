@@ -32,7 +32,9 @@
 #include "drawing.h"
 #include "build-config.h"
 #include "coordlist_ops.h"
+#include "panel.h"
 #include "shapebounds.h"
+#include "tooledit.h"
 
 gboolean on_expose (GtkWidget *widget,
 		    cairo_t* cr,
@@ -147,6 +149,10 @@ void on_monitors_changed ( GdkScreen *screen,
                                          5, 10, 15, 25, 1, 0, G_MAXUINT);
   data->default_eraser = paint_context_new (data, GROMIT_ERASER, data->red, 75, 0, GROMIT_ARROW_END,
                                             5, 10, 15, 25, 1, 0, G_MAXUINT);
+
+  /* tools were re-created from the config: restore interactive edits */
+  tool_edit_reapply (data);
+  panel_refresh (data);
 
   if(!data->composited) // set shape
     {
@@ -614,6 +620,8 @@ void on_mainapp_selection_get (GtkWidget          *widget,
     undo_drawing (data);
   else if (action == GA_REDO)
     redo_drawing (data);
+  else if (action == GA_EDIT)
+    panel_toggle_edit (data);
   else
     uri = "NOK";
 
@@ -850,6 +858,24 @@ void on_opacity_lesser(GtkMenuItem *menuitem,
     data->opacity = 0.0;
   gtk_widget_set_opacity(data->win, data->opacity);
   write_keyfile(data);
+}
+
+
+/* Tray "Colour" submenu: recolour the main tool (pen tip / left button).
+   The colour is attached to the menu item as "rgba". */
+void on_main_tool_color(GtkMenuItem *menuitem,
+			gpointer     user_data)
+{
+  GromitData *data = (GromitData *) user_data;
+  const GdkRGBA *color = g_object_get_data (G_OBJECT (menuitem), "rgba");
+  tool_edit_set_color (data, TOOL_EDIT_MAIN_KEY, color);
+  panel_refresh (data);
+}
+
+void on_toggle_panel(GtkMenuItem *menuitem,
+		     gpointer     user_data)
+{
+  panel_toggle_edit ((GromitData *) user_data);
 }
 
 
