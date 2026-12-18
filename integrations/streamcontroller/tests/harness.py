@@ -10,6 +10,7 @@
 
 import sys
 import types
+import typing
 
 
 class FakeActionBase:
@@ -90,6 +91,7 @@ class Clock:
 class FakePlugin:
     def __init__(self, executable: str = ""):
         self.active_pen = None
+        self.status: typing.Any = None  # a StatusPoller, set by World
         self._settings = {"executable": executable}
 
     def get_settings(self) -> dict:
@@ -102,17 +104,40 @@ class World:
     def __init__(self, executable: str = "/opt/gromit-mpx"):
         _install_stubs()
         from com_dkrupke_GromitMPX import Commands, PenPreset, _base
+        from com_dkrupke_GromitMPX._logic import Status
+        from com_dkrupke_GromitMPX._status import StatusPoller
 
         self.base, self.pen_module, self.commands = _base, PenPreset, Commands
         self.clock = Clock()
         self.plugin = FakePlugin(executable)
         self.runs: list[list[str]] = []
+        self.spawns: list[list[str]] = []
         self.fail = None  # exception the next client run raises
-        vars(_base).update(time=self.clock, run_gromit=self._run_gromit)
+        self.state = Status(mode="off")  # what `--status` answers; running, not drawing
+        self.polls = 0
+        self.plugin.status = StatusPoller(fetch=self._fetch_status, run_async=self._run_now, clock=self.clock.monotonic)
+        vars(_base).update(time=self.clock, run_gromit=self._run_gromit, spawn_gromit=self._spawn_gromit)
         vars(_base).update(run_async=self._run_now)
 
     def _run_gromit(self, argv: list[str]) -> None:
         self.runs.append(argv)
+        if self.fail is not None:
+            error, self.fail = self.fail, None
+            raise error
+
+    def _fetch_status(self):
+        self.polls += 1
+        return self.state
+
+    def set_state(self, **fields) -> None:
+        """Change what Gromit reports and let the keys hear of it (as a forced poll would)."""
+        from com_dkrupke_GromitMPX._logic import Status
+
+        self.state = Status(**fields)
+        self.plugin.status.poll(force=True)
+
+    def _spawn_gromit(self, argv: list[str]) -> None:
+        self.spawns.append(argv)
         if self.fail is not None:
             error, self.fail = self.fail, None
             raise error

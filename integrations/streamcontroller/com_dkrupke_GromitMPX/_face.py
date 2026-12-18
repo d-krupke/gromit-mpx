@@ -5,7 +5,7 @@
 # tool's shape: squiggle, line, rectangle, circle, eraser), so the deck reads like a pen
 # tray. The face is transparent; `pen_background` gives the key colour behind it. The pen
 # currently selected through the deck gets a white ring. Command keys get a
-# simple glyph. Drawn at runtime from code, so there is no binary art to keep in step with
+# simple glyph, dimmed while Gromit is not running; `tone_background` colours lit toggles. Drawn at runtime from code, so there is no binary art to keep in step with
 # the settings. Created 2026-12-18 with the plugin.
 #
 # When to change: to restyle the keys. Pure functions of their arguments (testable without
@@ -79,8 +79,23 @@ def pen_face(pen: Pen, active: bool) -> Image.Image:
     return img
 
 
-def command_face(command: str) -> Image.Image:
-    return _command_face(command).copy()
+_TONES = {
+    "": [0, 0, 0, 0],
+    "on": [28, 113, 216, 255],  # a mode that is on (drawing, panel open, drawing hidden)
+    "running": [38, 132, 85, 255],  # Gromit runs: the power key quits it
+}
+_DIM_ALPHA = 0.35
+
+
+def tone_background(tone: str) -> list[int]:
+    return list(_TONES[tone])
+
+
+def command_face(glyph: str, dim: bool = False) -> Image.Image:
+    img = _command_face(glyph).copy()
+    if dim:
+        img.putalpha(img.getchannel("A").point(lambda a: int(a * _DIM_ALPHA)))
+    return img
 
 
 @lru_cache(maxsize=16)
@@ -88,7 +103,7 @@ def _command_face(command: str) -> Image.Image:
     img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     c = SIZE // 2
-    if command == "toggle":  # a pencil: "start/stop drawing"
+    if command == "toggle":  # a pencil: "drawing"
         d.line((48, 96, 96, 48), fill=_GLYPH, width=22)
         d.polygon([(40, 104), (34, 110), (50, 106), (38, 92)], fill=_GLYPH)
     elif command == "edit":  # three sliders: "open the control panel"
@@ -104,9 +119,18 @@ def _command_face(command: str) -> Image.Image:
         d.rectangle((48, 56, 96, 108), outline=_GLYPH, width=8)
         d.line((38, 48, 106, 48), fill=_GLYPH, width=8)
         d.rectangle((62, 36, 82, 48), fill=_GLYPH)
-    elif command == "visibility":  # eye
+    elif command == "start":  # play triangle: "start Gromit"
+        d.polygon([(52, 38), (52, 106), (108, 72)], fill=_GLYPH)
+    elif command == "quit":  # power symbol: "quit Gromit"
+        d.arc((36, 40, 108, 112), start=-50, end=230, fill=_GLYPH, width=10)
+        d.line((c, 28, c, 74), fill=_GLYPH, width=10)
+    elif command == "mouse":  # a mouse pointer: "the pen clicks, it does not draw"
+        d.polygon([(48, 30), (48, 110), (68, 92), (82, 120), (96, 113), (83, 86), (108, 86)], fill=_GLYPH)
+    elif command in ("visibility", "hidden"):  # eye; struck through while the drawing is hidden
         d.ellipse((30, 50, SIZE - 30, SIZE - 50), outline=_GLYPH, width=8)
         d.ellipse((c - 14, c - 14, c + 14, c + 14), fill=_GLYPH)
+        if command == "hidden":
+            d.line((36, 108, 108, 36), fill=_GLYPH, width=10)
     return img
 
 

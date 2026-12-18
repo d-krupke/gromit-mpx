@@ -5,17 +5,25 @@
 # UI; whatever is in there, a press must send Gromit a spec it accepts (Gromit rejects the
 # whole spec on one bad item), and a failure must show a short reason on the key.
 
+import pytest
+
 from com_dkrupke_GromitMPX._logic import (
     DEFAULT_EXECUTABLE,
+    KeyFace,
     Pen,
+    Status,
     command_argv,
     failure_label,
+    key_face,
     parse_hex,
+    parse_status,
     pen_argv,
     pen_from_settings,
     pen_identity,
     pen_spec,
     resolve_executable,
+    start_argv,
+    status_argv,
 )
 
 
@@ -63,6 +71,7 @@ def test_pen_argv_passes_the_spec_as_one_argument():
 def test_command_argv_maps_known_commands_only():
     assert command_argv("g", "toggle") == ["g", "--toggle"]
     assert command_argv("g", "edit") == ["g", "--edit"]
+    assert command_argv("g", "quit") == ["g", "--quit"]
     try:
         command_argv("g", "rm -rf")
     except ValueError:
@@ -93,3 +102,58 @@ def test_failure_labels_say_what_to_fix():
     assert failure_label(1, 'Unknown Option to control a running Gromit-MPX process: "--pen"') == "too old"
     assert failure_label(1, "--pen: invalid pen spec item") == "bad pen"
     assert failure_label(1, "") == "error"
+
+
+def test_start_runs_the_binary_without_options():
+    # With no option Gromit starts the main instance, or exits at once if one is running.
+    assert start_argv("g") == ["g"]
+
+
+def test_status_line_is_parsed():
+    assert parse_status("mode=draw visible=yes\n") == Status(mode="draw", visible=True)
+    assert parse_status("mode=off visible=no") == Status(mode="off", visible=False)
+    assert parse_status("mode=stopped") == Status(mode="stopped")
+    assert parse_status("visible=no mode=edit layer=2") == Status(mode="edit", visible=False)  # order, extras
+
+
+def test_unreadable_status_is_unknown_and_not_running():
+    for text in ("", None, "OK", "mode=dancing", "Unknown Option"):
+        assert parse_status(text) == Status()
+    assert not Status().running and not Status(mode="stopped").running
+    assert Status(mode="edit").running
+
+
+def test_status_argv():
+    assert status_argv("/opt/g") == ["/opt/g", "--status"]
+
+
+def test_power_key_starts_unless_gromit_runs():
+    assert key_face("power", Status(mode="stopped")).caption == "Start"
+    assert key_face("power", Status()).caption == "Start"  # unknown: starting is harmless
+    assert key_face("power", Status(mode="off")) == KeyFace("quit", "Quit", tone="running")
+
+
+def test_draw_toggle_shows_the_current_mode():
+    assert key_face("toggle", Status(mode="draw")) == KeyFace("toggle", "Drawing", tone="on")
+    assert key_face("toggle", Status(mode="off")) == KeyFace("mouse", "Mouse")
+    assert key_face("toggle", Status(mode="edit")) == KeyFace("mouse", "Mouse")  # panel open: not drawing
+
+
+def test_panel_and_visibility_light_up_while_on():
+    assert key_face("edit", Status(mode="edit")).tone == "on"
+    assert key_face("edit", Status(mode="draw")).tone == ""
+    assert key_face("visibility", Status(mode="off", visible=False)) == KeyFace("hidden", "Hidden", tone="on")
+    assert key_face("visibility", Status(mode="off")) == KeyFace("visibility", "Visible")
+
+
+def test_keys_dim_only_when_gromit_is_known_to_be_stopped():
+    stopped, unknown = Status(mode="stopped"), Status()
+    for command in ("toggle", "edit", "visibility", "undo", "redo", "clear"):
+        assert key_face(command, stopped).dim
+        assert not key_face(command, unknown).dim
+    assert not key_face("power", stopped).dim
+
+
+def test_key_face_rejects_unknown_commands():
+    with pytest.raises(ValueError):
+        key_face("selfdestruct", Status())

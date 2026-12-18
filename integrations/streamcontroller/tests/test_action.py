@@ -2,10 +2,11 @@
 # test_action.py — the keys end to end against a recording Gromit client (tests/harness.py).
 #
 # Why: pins what a press sends to Gromit, that the "active" ring follows the last pen
-# chosen on the deck across keys, and that a failure is visible on the key and then clears.
+# chosen on the deck across keys, that a failure is visible on the key and then clears, and
+# that command keys follow Gromit's reported state.
 
 from com_dkrupke_GromitMPX._gromit import GromitError
-from com_dkrupke_GromitMPX._logic import Pen, pen_spec
+from com_dkrupke_GromitMPX._logic import Pen, Status, pen_spec
 from tests.harness import World
 
 RED = {"color": "#e01b24", "width": 6, "type": "pen"}
@@ -85,3 +86,73 @@ def test_editing_the_settings_repaints_the_key():
     key = world.pen(**RED)
     key._save("width", 20)
     assert key.face["bottom"] == "20 px"
+
+
+def test_power_starts_a_stopped_gromit_without_waiting_for_it():
+    # The main instance keeps running, so Start must not go through the waiting client runner.
+    world = World()
+    world.state = Status(mode="stopped")
+    key = world.command("Power")
+    assert key.face["bottom"] == "Start"
+    key.on_key_down()
+    assert world.spawns == [["/opt/gromit-mpx"]]
+    assert world.runs == []
+
+
+def test_power_quits_a_running_gromit():
+    world = World()
+    key = world.command("Power")
+    assert key.face["bottom"] == "Quit"
+    key.on_key_down()
+    assert world.runs == [["/opt/gromit-mpx", "--quit"]]
+    assert world.spawns == []
+
+
+def test_start_failure_shows_on_the_key():
+    world = World()
+    world.state = Status(mode="stopped")
+    key = world.command("Power")
+    world.fail = world.base.GromitError("not found")
+    key.on_key_down()
+    assert key.face["center"] == "not found"
+
+
+def test_keys_follow_a_mode_change_made_elsewhere():
+    # E.g. the hotkey turned drawing on: the toggle lights up without being pressed.
+    world = World()
+    toggle, power = world.command("ToggleDrawing"), world.command("Power")
+    assert toggle.face["bottom"] == "Mouse"
+    world.set_state(mode="draw")
+    assert toggle.face["bottom"] == "Drawing"
+    assert toggle.face["bg"][3] == 255  # lit
+    world.set_state(mode="stopped")
+    assert power.face["bottom"] == "Start"
+
+
+def test_a_press_asks_for_the_new_state_at_once():
+    world = World()
+    toggle = world.command("ToggleDrawing")
+    before = world.polls
+    world.state = Status(mode="draw")  # what the press will have done
+    toggle.on_key_down()
+    assert world.polls == before + 1
+    assert toggle.face["bottom"] == "Drawing"
+
+
+def test_ticks_poll_gromit_about_once_a_second():
+    world = World()
+    keys = [world.command("Undo") for _ in range(5)]
+    world.advance(1.0)
+    before = world.polls
+    for key in keys:
+        key.on_tick()
+    assert world.polls == before + 1
+
+
+def test_an_error_face_is_not_painted_over_by_a_state_change():
+    world = World()
+    key = world.command("ToggleDrawing")
+    world.fail = world.base.GromitError("not running")
+    key.on_key_down()
+    world.set_state(mode="draw")
+    assert key.face["center"] == "not running"

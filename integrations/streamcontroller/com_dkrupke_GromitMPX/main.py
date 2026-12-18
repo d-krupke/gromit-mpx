@@ -3,10 +3,11 @@
 #
 # What / why: Loaded by StreamController when this folder is present in its plugins dir.
 # Registers "Pen Preset" (switch Gromit's pen to a stored colour/width/tool, see
-# PenPreset.py) and the one-shot command keys (Commands.py). Every key runs the Gromit
-# client binary configured in the plugin settings: `--pen` and `--edit` need the Gromit-MPX
-# built from this repository, not an upstream release. Installed with ../install.sh, not
-# through the StreamController store. Created 2026-12-18.
+# PenPreset.py) and the command keys (Commands.py), which show Gromit's state (_status.py).
+# Every key runs the Gromit client binary configured in the plugin settings: `--pen`,
+# `--edit` and `--status` need the Gromit-MPX built from this repository, not an upstream
+# release. Installed with ../install.sh, not through the StreamController store.
+# Created 2026-12-18.
 #
 # When to change: to register more actions or bump the version here.
 
@@ -26,7 +27,9 @@ from src.backend.PluginManager.PluginBase import PluginBase
 # Allow absolute imports of sibling modules regardless of how the plugin is loaded.
 sys.path.append(os.path.dirname(__file__))
 
-from ._logic import DEFAULT_EXECUTABLE
+from ._gromit import fetch_status, run_async
+from ._logic import DEFAULT_EXECUTABLE, resolve_executable
+from ._status import StatusPoller
 from .Commands import COMMAND_ACTIONS
 from .PenPreset import PenPreset
 
@@ -45,6 +48,8 @@ class GromitPlugin(PluginBase):
         # keys holding it draw the "active" ring. Session-only.
         self.active_pen: tuple | None = None
         self.has_plugin_settings = True  # the Gromit executable path
+        # Gromit's state, shared by all keys (see _status.py).
+        self.status = StatusPoller(fetch=lambda: fetch_status(self._executable()), run_async=run_async)
 
         actions = [("PenPreset", "Pen Preset", PenPreset), *COMMAND_ACTIONS]
         for suffix, name, action in actions:
@@ -69,8 +74,8 @@ class GromitPlugin(PluginBase):
         group = Adw.PreferencesGroup(
             title="Gromit-MPX",
             description=(
-                "The gromit-mpx binary the keys run. Pen presets and the panel key need a build "
-                f"that supports --pen and --edit. Leave empty to use “{DEFAULT_EXECUTABLE}” from PATH."
+                "The gromit-mpx binary the keys run. The keys need a build that supports "
+                f"--pen, --edit and --status. Leave empty to use “{DEFAULT_EXECUTABLE}” from PATH."
             ),
         )
         row = Adw.EntryRow(title="Executable")
@@ -78,6 +83,9 @@ class GromitPlugin(PluginBase):
         row.connect("notify::text", lambda entry, _: self._save_executable(entry.get_text()))
         group.add(row)
         return group
+
+    def _executable(self) -> str:
+        return resolve_executable((self.get_settings() or {}).get("executable"))
 
     def _save_executable(self, text: str) -> None:
         settings = self.get_settings() or {}

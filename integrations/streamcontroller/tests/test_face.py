@@ -3,11 +3,20 @@
 #
 # Why: the face is the only feedback a pen key gives, so it must show the pen's own colour
 # for every tool type, stay visible for dark pens on the dark key, and mark the active pen.
+# Command keys need a distinct glyph for every state they can show.
 
 import pytest
 
-from com_dkrupke_GromitMPX._face import SIZE, background_for, command_face, label_colour, pen_background, pen_face
-from com_dkrupke_GromitMPX._logic import COMMANDS, PAINT_TYPES, Pen
+from com_dkrupke_GromitMPX._face import (
+    SIZE,
+    background_for,
+    command_face,
+    label_colour,
+    pen_background,
+    pen_face,
+    tone_background,
+)
+from com_dkrupke_GromitMPX._logic import COMMANDS, PAINT_TYPES, Pen, Status, key_face
 
 
 def colours(img) -> set:
@@ -65,8 +74,33 @@ def test_wide_and_thin_pens_differ():
     assert count(wide) > 3 * count(thin)
 
 
-@pytest.mark.parametrize("command", list(COMMANDS))
-def test_every_command_has_a_glyph(command):
-    img = command_face(command)
+GLYPHS = ["toggle", "mouse", "edit", "undo", "redo", "clear", "start", "quit", "visibility", "hidden"]
+
+
+@pytest.mark.parametrize("glyph", GLYPHS)
+def test_every_glyph_draws_something(glyph):
+    img = command_face(glyph)
     assert img.size == (SIZE, SIZE)
     assert len(colours(img)) > 1
+
+
+def test_glyphs_are_distinct():
+    faces = {command_face(g).tobytes() for g in GLYPHS}
+    assert len(faces) == len(GLYPHS)
+
+
+def test_dimmed_glyph_is_fainter():
+    def peak_alpha(img):
+        return img.getchannel("A").getextrema()[1]
+
+    assert peak_alpha(command_face("undo", dim=True)) < peak_alpha(command_face("undo")) / 2
+
+
+@pytest.mark.parametrize("command", [*COMMANDS, "power"])
+def test_every_state_face_has_a_glyph_and_background(command):
+    if command == "quit":
+        return  # reached through "power", not a key of its own
+    for mode in ("draw", "edit", "off", "stopped", "unknown"):
+        face = key_face(command, Status(mode=mode, visible=mode != "edit"))
+        assert command_face(face.glyph).getbbox() is not None
+        assert len(tone_background(face.tone)) == 4

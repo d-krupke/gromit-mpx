@@ -8,17 +8,27 @@ rectangle, circle, eraser). Pressing a key switches Gromit's pen to it and start
 | Action | Runs | What it does |
 |--------|------|--------------|
 | **Pen Preset** | `gromit-mpx --pen "color=… width=… type=… arrow=… draw=…"` | Switches the main pen (what the stylus draws with no extra button), optionally entering Draw mode |
-| Toggle Drawing | `--toggle` | Draw ⇄ off (mouse works normally) |
-| Edit Pen (Control Panel) | `--edit` | Opens Gromit's control panel at the pointer |
+| Start/Quit Gromit-MPX | `gromit-mpx` / `--quit` | **Start** (play icon) while Gromit is stopped, **Quit** (power icon, green) while it runs |
+| Draw/Mouse | `--toggle` | Shows the mode: **Drawing** (pencil, lit) or **Mouse** (pointer; the pen clicks normally). Pressing switches |
+| Edit Pen (Control Panel) | `--edit` | Opens Gromit's control panel at the pointer; lit while it is open |
 | Undo / Redo | `--undo` / `--redo` | |
 | Clear Screen | `--clear` | |
-| Show/Hide Drawing | `--visibility` | |
+| Show/Hide Drawing | `--visibility` | Lit, with a struck-through eye, while the drawing is hidden |
+
+The keys follow Gromit's state even when it changes elsewhere (hotkey, tray, control panel):
+while a Gromit page is on screen the plugin asks `gromit-mpx --status` about once a second
+(about 30 ms each). While Gromit is not running, every key but Start is dimmed.
 
 ## Requirements
 
-`--pen` and `--edit` are added by the Gromit-MPX in this repository. Upstream releases do
-not have them; there, pen keys show **too old** or do nothing. The other keys work with any
-Gromit-MPX.
+`--pen`, `--edit` and `--status` are added by the Gromit-MPX in this repository. Upstream
+releases do not have them; there, pen keys show **too old** or do nothing, and the keys
+cannot show Gromit's state (Start/Quit then always offers Start). The other keys work with
+any Gromit-MPX.
+
+**Start** runs Gromit detached, so it keeps running after the key press. It still belongs to
+StreamController's process group, so quitting StreamController may end it too, depending on
+how StreamController was started. Start Gromit at login instead if you need it independent.
 
 Each key runs the Gromit binary as a client, which forwards the request to the running
 instance. Both the client and the running instance must be built from this repository.
@@ -47,7 +57,7 @@ Restart StreamController. If your StreamController data directory is not the def
    - an optional top label.
 
 The pen chosen last from the deck gets a **white ring**, on every key that holds that pen.
-Gromit cannot report its state, so the ring does not follow changes made in Gromit's own
+Gromit does not report its pen, so the ring does not follow changes made in Gromit's own
 panel. Pen changes last for the Gromit session; a restarted Gromit starts from its config
 again.
 

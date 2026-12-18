@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # _base.py — what every Gromit-MPX key shares: running a client command, an error face that
-# holds for a few seconds, and repainting after a page reload.
+# holds for a few seconds, repainting after a page reload, and following Gromit's state.
 #
 # Created 2026-12-18 with the plugin. Subclasses implement `_paint()` (draw the normal face)
 # and call `_run(argv, on_success)` from `on_key_down`. Decisions stay in _logic.py, drawing
-# in _face.py; this file is StreamController glue only.
+# in _face.py; this file is StreamController glue only. Gromit's state comes from the
+# plugin's shared StatusPoller (`plugin_base.status`, see _status.py).
 
 import time
 
@@ -12,7 +13,7 @@ from loguru import logger
 from src.backend.PluginManager.ActionBase import ActionBase
 from src.Signals.Signals import ChangePage
 
-from ._gromit import GromitError, run_async, run_gromit
+from ._gromit import GromitError, run_async, run_gromit, spawn_gromit
 from ._logic import resolve_executable
 
 ERROR_HOLD = 4.0  # seconds an error face stays before the normal face returns
@@ -30,11 +31,14 @@ class GromitKey(ActionBase):
     # --- lifecycle ---------------------------------------------------------
 
     def on_ready(self) -> None:
+        self.plugin_base.status.subscribe(self)
+        self.plugin_base.status.poll()
         self._paint(force=True)
         # The lock screen reloads the page reusing this object without calling on_ready again.
         self.connect(signal=ChangePage, callback=self._on_page_changed)
 
     def on_tick(self) -> None:
+        self.plugin_base.status.poll()
         if self._showing_error:
             if time.monotonic() < self._error_until:
                 return
@@ -48,6 +52,10 @@ class GromitKey(ActionBase):
             return
         self._paint(force=True)
 
+    def _on_status(self, _status) -> None:
+        if not self._showing_error:
+            self._paint(force=False)
+
     # --- for subclasses ----------------------------------------------------
 
     def _paint(self, force: bool) -> None:
@@ -56,8 +64,10 @@ class GromitKey(ActionBase):
     def _executable(self) -> str:
         return resolve_executable((self.plugin_base.get_settings() or {}).get("executable"))
 
-    def _run(self, argv: list[str], on_success=None) -> None:
+    def _run(self, argv: list[str], on_success=None, spawn: bool = False) -> None:
+        """Run the client off the UI thread; `spawn` for a Gromit that keeps running (Start)."""
         logger.debug(f"[gromit] running {argv}")
+        runner = spawn_gromit if spawn else run_gromit
 
         def done(_result, error) -> None:
             if error is None:
@@ -65,12 +75,13 @@ class GromitKey(ActionBase):
                     self._clear_error()
                 if on_success is not None:
                     on_success()
+                self.plugin_base.status.poll(force=True)  # the press may have changed the mode
                 return
             label = error.label if isinstance(error, GromitError) else "error"
             logger.error(f"[gromit] {argv[1:]} failed ({label}): {error}")
             self._show_error(label)
 
-        run_async(lambda: run_gromit(argv), on_done=done)
+        run_async(lambda: runner(argv), on_done=done)
 
     # --- error face --------------------------------------------------------
 

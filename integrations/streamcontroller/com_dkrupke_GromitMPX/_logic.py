@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # _logic.py — pure decisions for the Gromit-MPX keys: settings → pen, pen → command line,
-# and a failed command → a short key label. No I/O, no StreamController imports.
+# a failed command → a short key label, and Gromit's reported state → what each command key
+# shows. No I/O, no StreamController imports.
 #
 # Created 2026-12-18 with the plugin. Gromit-MPX is controlled by running its own binary as a
 # client (`gromit-mpx --pen SPEC`, `--toggle`, ...), which forwards the request to the running
 # instance. `--pen` and `--edit` are added by this repository's Gromit-MPX; src/penspec.h
 # defines the spec grammar this module must stay in step with (tests/test_contract.py
 # checks the two agree).
+#
+# `--status` (also this repository's) prints one line such as "mode=draw visible=yes"; see
+# src/status.h for its keys.
 #
 # When to change: when Gromit's spec grammar or client options change, or to add a command.
 
@@ -26,6 +30,7 @@ COMMANDS = {
     "redo": "--redo",
     "clear": "--clear",
     "visibility": "--visibility",
+    "quit": "--quit",
 }
 
 
@@ -94,6 +99,15 @@ def pen_argv(executable: str, pen: Pen) -> list[str]:
     return [executable, "--pen", pen_spec(pen)]
 
 
+def status_argv(executable: str) -> list[str]:
+    return [executable, "--status"]
+
+
+def start_argv(executable: str) -> list[str]:
+    """Gromit without options: starts the main instance, or exits if one is running."""
+    return [executable]
+
+
 def command_argv(executable: str, command: str) -> list[str]:
     if command not in COMMANDS:
         raise ValueError(f"unknown Gromit command: {command!r}")
@@ -117,6 +131,77 @@ def failure_label(returncode: int | None, stderr: str) -> str:
     if "--pen:" in stderr:
         return "bad pen"
     return "error"
+
+
+# --- state -------------------------------------------------------------------
+
+_MODES = ("draw", "edit", "off", "stopped")
+
+
+@dataclass(frozen=True)
+class Status:
+    """Gromit's state as `--status` reported it.
+
+    mode: "draw" (drawing), "edit" (control panel open), "off" (normal mouse), "stopped"
+    (not running), or "unknown" (not asked yet, or the binary cannot answer).
+    """
+
+    mode: str = "unknown"
+    visible: bool = True
+
+    @property
+    def running(self) -> bool:
+        return self.mode in ("draw", "edit", "off")
+
+
+def parse_status(text: str | None) -> Status:
+    """The `--status` line → Status; unknown keys are ignored, a bad line gives "unknown"."""
+    fields = dict(item.split("=", 1) for item in (text or "").split() if "=" in item)
+    mode = fields.get("mode")
+    if mode not in _MODES:
+        return Status()
+    return Status(mode=mode, visible=fields.get("visible") != "no")
+
+
+@dataclass(frozen=True)
+class KeyFace:
+    """What a command key shows. tone: "" plain, "on" (an active mode), "running" (power)."""
+
+    glyph: str
+    caption: str
+    tone: str = ""
+    dim: bool = False  # Gromit is not running, so the key would only report an error
+
+
+# The command keys whose face does not depend on the state, with their captions.
+CAPTIONS = {"undo": "Undo", "redo": "Redo", "clear": "Clear"}
+
+
+def key_face(command: str, status: Status) -> KeyFace:
+    """What the key for `command` shows while Gromit is in `status`.
+
+    Toggles show the current state (lit while on), so a glance at the deck says whether a
+    stroke on the tablet will draw or click. "power" is Start while stopped, Quit while
+    running. An unknown state looks like the plain, undimmed key.
+    """
+    dim = status.mode == "stopped"
+    if command == "power":
+        if status.running:
+            return KeyFace("quit", "Quit", tone="running")
+        return KeyFace("start", "Start")
+    if command == "toggle":
+        if status.mode == "draw":
+            return KeyFace("toggle", "Drawing", tone="on")
+        return KeyFace("mouse", "Mouse", dim=dim)
+    if command == "edit":
+        return KeyFace("edit", "Panel", tone="on" if status.mode == "edit" else "", dim=dim)
+    if command == "visibility":
+        if status.running and not status.visible:
+            return KeyFace("hidden", "Hidden", tone="on")
+        return KeyFace("visibility", "Visible", dim=dim)
+    if command in CAPTIONS:
+        return KeyFace(command, CAPTIONS[command], dim=dim)
+    raise ValueError(f"unknown Gromit command: {command!r}")
 
 
 def _width(value, default: int) -> int:
