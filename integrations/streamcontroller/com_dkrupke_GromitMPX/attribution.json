@@ -1,0 +1,9 @@
+{
+    "generic": {
+        "author": "Dominik Krupke",
+        "url": "https://github.com/d-krupke/gromit-mpx",
+        "license": "GPL-3.0-or-later",
+        "license-url": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "copyright": "Copyright (C) 2026 Dominik Krupke"
+    }
+}

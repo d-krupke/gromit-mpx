@@ -1,0 +1,17 @@
+{
+    "id": "com_dkrupke_GromitMPX",
+    "name": "Gromit-MPX",
+    "version": "0.1.0",
+    "thumbnail": "assets/thumbnail.png",
+    "tags": ["Utility", "Productivity"],
+    "minimum-app-version": "1.5.0-beta",
+    "app-version": "1.5.0-beta",
+    "descriptions": {
+        "en_US": "Control the Gromit-MPX screen annotation tool from Stream Deck keys: switch between predefined pens (colour, width, tool), toggle drawing, open the control panel, undo, redo and clear."
+    },
+    "short-descriptions": {
+        "en_US": "Gromit-MPX pens and commands on your Stream Deck"
+    },
+    "description": "Control the Gromit-MPX screen annotation tool from Stream Deck keys: switch between predefined pens (colour, width, tool), toggle drawing, open the control panel, undo, redo and clear.",
+    "short-description": "Gromit-MPX pens and commands on your Stream Deck"
+}

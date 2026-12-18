@@ -1,0 +1,19 @@
+# pyproject.toml — tooling config only (the plugin itself is loaded by StreamController, not
+# installed). The `dev` group is what tests and ty need: `uv run pytest`, `uvx ty check`.
+[project]
+name = "gromit-mpx-streamcontroller"
+version = "0.0.0"
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = ["pillow>=11", "pytest>=8"]  # pillow: the key faces (_face.py)
+
+[tool.ruff]
+line-length = 120
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ty.analysis]
+# Provided only inside StreamController at runtime; not installable here.
+allowed-unresolved-imports = ["gi", "gi.**", "loguru", "src.**"]
