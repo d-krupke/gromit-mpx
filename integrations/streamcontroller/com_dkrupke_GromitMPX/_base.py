@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # _base.py — what every Gromit-MPX key shares: running a client command, an error face that
-# holds for a few seconds, repainting after a page reload, and following Gromit's state.
+# holds for a few seconds, repainting whenever the page is shown, and following Gromit's state.
 #
 # Created 2026-12-18 with the plugin. Subclasses implement `_paint()` (draw the normal face)
 # and call `_run(argv, on_success)` from `on_key_down`. Decisions stay in _logic.py, drawing
@@ -11,7 +11,6 @@ import time
 
 from loguru import logger
 from src.backend.PluginManager.ActionBase import ActionBase
-from src.Signals.Signals import ChangePage
 
 from ._gromit import GromitError, run_async, run_gromit, spawn_gromit
 from ._logic import resolve_executable
@@ -34,8 +33,16 @@ class GromitKey(ActionBase):
         self.plugin_base.status.subscribe(self)
         self.plugin_base.status.poll()
         self._paint(force=True)
-        # The lock screen reloads the page reusing this object without calling on_ready again.
-        self.connect(signal=ChangePage, callback=self._on_page_changed)
+
+    def on_update(self) -> None:
+        # Every time the page is shown (page switch, lock screen), StreamController reuses this
+        # object, wipes the key's image and labels, then calls on_update. No ticks ran while
+        # the page was hidden, so this poll goes out at once; the answer repaints via _on_status.
+        if self._showing_error:
+            self._showing_error = False
+            self.set_center_label("")
+        self.plugin_base.status.poll()
+        self._paint(force=True)
 
     def on_tick(self) -> None:
         self.plugin_base.status.poll()
@@ -44,13 +51,6 @@ class GromitKey(ActionBase):
                 return
             self._clear_error()
         self._paint(force=False)
-
-    def _on_page_changed(self, controller=None, old_path=None, new_path=None) -> None:
-        if controller is not self.deck_controller:
-            return
-        if self.page is not None and new_path is not None and new_path != self.page.json_path:
-            return
-        self._paint(force=True)
 
     def _on_status(self, _status) -> None:
         if not self._showing_error:

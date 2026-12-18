@@ -156,3 +156,43 @@ def test_an_error_face_is_not_painted_over_by_a_state_change():
     key.on_key_down()
     world.set_state(mode="draw")
     assert key.face["center"] == "not running"
+
+
+def page_reload(world, key) -> None:
+    """What StreamController does whenever the page is shown: wipe the face, then on_update()."""
+    key.face.clear()
+    key.on_update()
+
+
+def test_a_page_reload_clears_a_pending_error_face():
+    world = World()
+    key = world.command("Undo")
+    world.fail = world.base.GromitError("not running")
+    key.on_key_down()
+    page_reload(world, key)
+    assert key.face["bottom"] == "Undo"
+    key.on_tick()
+    assert key.face.get("center", "") == ""
+
+
+def test_returning_to_the_page_repaints_with_the_current_state():
+    # The state changed while another page was shown (no ticks there); the reload must show
+    # the new state at once, not the face from before the page was left.
+    world = World()
+    toggle, pen = world.command("ToggleDrawing"), world.pen(**RED)
+    world.state = Status(mode="draw")
+    world.advance(30)  # time spent on another page
+    page_reload(world, toggle)
+    page_reload(world, pen)
+    assert toggle.face["bottom"] == "Drawing"
+    assert pen.face["bottom"] == "6 px"
+
+
+def test_a_page_reload_asks_gromit_once_for_all_keys():
+    world = World()
+    keys = [world.command("Undo") for _ in range(10)]
+    world.advance(30)
+    before = world.polls
+    for key in keys:
+        page_reload(world, key)
+    assert world.polls == before + 1

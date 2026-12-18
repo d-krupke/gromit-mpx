@@ -64,8 +64,6 @@ def _install_stubs() -> None:
     vars(loguru).update(logger=_Log())
     action_base = types.ModuleType("src.backend.PluginManager.ActionBase")
     vars(action_base).update(ActionBase=FakeActionBase)
-    signals = types.ModuleType("src.Signals.Signals")
-    vars(signals).update(ChangePage=object())
     for name, module in {
         "gi": gi,
         "gi.repository": repo,
@@ -74,8 +72,6 @@ def _install_stubs() -> None:
         "src.backend": types.ModuleType("src.backend"),
         "src.backend.PluginManager": types.ModuleType("src.backend.PluginManager"),
         "src.backend.PluginManager.ActionBase": action_base,
-        "src.Signals": types.ModuleType("src.Signals"),
-        "src.Signals.Signals": signals,
     }.items():
         sys.modules.setdefault(name, module)
 
