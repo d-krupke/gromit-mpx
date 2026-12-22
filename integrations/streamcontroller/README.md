@@ -79,8 +79,11 @@ Run from `integrations/streamcontroller`:
 
 ```sh
 uv run pytest -q          # logic, faces, client runner, keys, contract with src/penspec.c
-uvx ruff check . && uvx ruff format --check . && uvx ty check
+uvx pre-commit run --all-files   # ruff, ty and zizmor, as pinned in ../../.pre-commit-config.yaml
 ```
+
+`pre-commit install` once per clone runs the same hooks on each commit. CI runs them, the
+tests and a lockfile audit in `.github/workflows/streamcontroller-integration.yml`.
 
 Layout (`com_dkrupke_GromitMPX/`):
 
