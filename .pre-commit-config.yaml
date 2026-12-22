@@ -1,0 +1,42 @@
+# What a commit to the StreamController plugin has to pass. Run by pre-commit
+# (https://pre-commit.com) on each commit, and over every file in CI
+# (.github/workflows/streamcontroller-integration.yml).
+#
+# Created 2026-12-22 for this fork only: it covers integrations/streamcontroller/
+# and the workflow, never upstream's C sources, CMake or ci.yml. Leave this file
+# out of any pull request to bk138/gromit-mpx. Set up once per clone:
+#
+#   uv tool install pre-commit && pre-commit install
+#
+# pre-commit installs ruff, ty and zizmor itself, at the `rev` given here; this
+# file is the one place their versions are written. Dependabot cannot raise them
+# on this branch (see the workflow's header), so raise them by hand. The tests
+# are not here; CI runs them.
+
+minimum_pre_commit_version: 4.4.0 # the same floor as the owner's other repositories
+
+# Only the plugin, the workflow and this file. Upstream's files never match.
+files: ^(integrations/streamcontroller/|\.github/workflows/streamcontroller-integration\.yml$|\.pre-commit-config\.yaml$)
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  # `--isolated` checks in a throwaway environment and leaves the plugin's .venv
+  # alone: it is the one a running StreamController setup may use.
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v1.5.0
+    hooks:
+      - id: ty
+        args: [--isolated, --locked, --directory, integrations/streamcontroller]
+
+  # Reads the workflow and this file for security mistakes. Upstream's ci.yml is
+  # excluded by `files` above: it is theirs to fix.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
