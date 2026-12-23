@@ -6,14 +6,16 @@
 # mapping is _logic.COMMANDS). Its face follows Gromit's reported state
 # (_logic.key_face): toggles show the current mode and light up while it is on, Power is
 # Start while Gromit is stopped and Quit while it runs, and the rest dim while Gromit is not
-# running. Created 2026-12-18.
+# running. Created 2026-12-18. Since 2026-12-23 a press while Gromit is stopped starts it
+# first and then does what the key says (_base.GromitKey._run): dim means "not running yet",
+# not "will fail".
 #
 # When to change: to add a command, add it to _logic.COMMANDS and _logic.key_face, give it a
 # glyph in _face.command_face, subclass GromitCommand here and list it in COMMAND_ACTIONS.
 
 from ._base import GromitKey
 from ._face import command_face, tone_background
-from ._logic import KeyFace, command_argv, key_face, start_argv
+from ._logic import KeyFace, command_argv, key_face
 
 
 class GromitCommand(GromitKey):
@@ -42,12 +44,10 @@ class Power(GromitCommand):
     COMMAND = "power"
 
     def on_key_down(self) -> None:
-        executable = self._executable()
         if self.plugin_base.status.current.running:
-            self._run(command_argv(executable, "quit"))
+            self._run(command_argv(self._executable(), "quit"))
         else:
-            # Harmless if an instance runs after all: the binary then exits at once.
-            self._run(start_argv(executable), spawn=True)
+            self._start()  # harmless if an instance runs after all: start_gromit asks first
 
 
 class ToggleDrawing(GromitCommand):

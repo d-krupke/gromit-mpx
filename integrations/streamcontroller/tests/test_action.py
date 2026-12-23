@@ -52,14 +52,14 @@ def test_failed_press_does_not_move_the_ring_and_shows_why_for_a_while():
     world = World()
     red, blue = world.pen(**RED), world.pen(**BLUE)
     red.on_key_down()
-    world.fail = GromitError("not running")
+    world.fail = GromitError("timeout")
     blue.on_key_down()
     assert world.plugin.active_pen is not None and ringed(red) is True
-    assert blue.face["center"] == "not running"
+    assert blue.face["center"] == "timeout"
 
     world.advance(1)
     blue.on_tick()
-    assert blue.face["center"] == "not running"  # held, not repainted away by the tick
+    assert blue.face["center"] == "timeout"  # held, not repainted away by the tick
 
     world.advance(world.base.ERROR_HOLD)
     blue.on_tick()
@@ -88,15 +88,15 @@ def test_editing_the_settings_repaints_the_key():
     assert key.face["bottom"] == "20 px"
 
 
-def test_power_starts_a_stopped_gromit_without_waiting_for_it():
+def test_power_starts_a_stopped_gromit_and_sends_nothing_else():
     # The main instance keeps running, so Start must not go through the waiting client runner.
     world = World()
     world.state = Status(mode="stopped")
     key = world.command("Power")
     assert key.face["bottom"] == "Start"
     key.on_key_down()
-    assert world.spawns == [["/opt/gromit-mpx"]]
-    assert world.runs == []
+    assert world.history == [("start", "/opt/gromit-mpx")]
+    assert key.face["bottom"] == "Quit"  # the deck follows at once, not on the next tick
 
 
 def test_power_quits_a_running_gromit():
@@ -104,15 +104,14 @@ def test_power_quits_a_running_gromit():
     key = world.command("Power")
     assert key.face["bottom"] == "Quit"
     key.on_key_down()
-    assert world.runs == [["/opt/gromit-mpx", "--quit"]]
-    assert world.spawns == []
+    assert world.history == [("run", "--quit")]
 
 
 def test_start_failure_shows_on_the_key():
     world = World()
     world.state = Status(mode="stopped")
     key = world.command("Power")
-    world.fail = world.base.GromitError("not found")
+    world.start_fail = world.base.GromitError("not found")
     key.on_key_down()
     assert key.face["center"] == "not found"
 
@@ -152,10 +151,10 @@ def test_ticks_poll_gromit_about_once_a_second():
 def test_an_error_face_is_not_painted_over_by_a_state_change():
     world = World()
     key = world.command("ToggleDrawing")
-    world.fail = world.base.GromitError("not running")
+    world.fail = world.base.GromitError("timeout")
     key.on_key_down()
     world.set_state(mode="draw")
-    assert key.face["center"] == "not running"
+    assert key.face["center"] == "timeout"
 
 
 def page_reload(world, key) -> None:
@@ -167,7 +166,7 @@ def page_reload(world, key) -> None:
 def test_a_page_reload_clears_a_pending_error_face():
     world = World()
     key = world.command("Undo")
-    world.fail = world.base.GromitError("not running")
+    world.fail = world.base.GromitError("timeout")
     key.on_key_down()
     page_reload(world, key)
     assert key.face["bottom"] == "Undo"
@@ -196,3 +195,82 @@ def test_a_page_reload_asks_gromit_once_for_all_keys():
     for key in keys:
         page_reload(world, key)
     assert world.polls == before + 1
+
+
+# --- a press while Gromit is not running starts it first ---------------------------------
+
+
+def test_a_press_while_stopped_starts_gromit_then_does_what_the_key_says():
+    # Forgetting to press Start first must not make the key look dead: the press starts
+    # Gromit, waits for it, and then switches to drawing as if Gromit had been running.
+    world = World()
+    world.state = Status(mode="stopped")
+    toggle = world.command("ToggleDrawing")
+    toggle.on_key_down()
+    assert world.history == [("start", "/opt/gromit-mpx"), ("run", "--toggle")]
+    assert toggle.face.get("center", "") == ""  # no error face
+
+
+def test_a_pen_pressed_while_stopped_starts_gromit_and_takes_the_ring():
+    world = World()
+    world.state = Status(mode="stopped")
+    red = world.pen(**RED)
+    red.on_key_down()
+    assert [step for step, _ in world.history] == ["start", "run"]
+    assert world.runs == [["/opt/gromit-mpx", "--pen", pen_spec(Pen(color="#e01b24", width=6, type="pen"))]]
+    assert ringed(red)
+
+
+def test_gromit_gone_since_the_last_poll_is_started_and_the_press_sent_again():
+    # The deck still believes Gromit runs (it quit less than a second ago), so the press goes
+    # out, comes back "not running", and is sent once more after starting Gromit.
+    world = World()
+    undo = world.command("Undo")
+    world.fail = GromitError("not running")
+    undo.on_key_down()
+    assert world.history == [("run", "--undo"), ("start", "/opt/gromit-mpx"), ("run", "--undo")]
+    assert undo.face.get("center", "") == ""
+
+
+def test_other_failures_do_not_start_gromit():
+    world = World()
+    pen = world.pen(**RED)
+    world.fail = GromitError("bad pen")
+    pen.on_key_down()
+    assert [step for step, _ in world.history] == ["run"]  # Gromit answered: it is running
+    assert pen.face["center"] == "bad pen"
+
+
+def test_the_key_says_starting_while_gromit_comes_up_then_clears():
+    world = World()
+    world.state = Status(mode="stopped")
+    toggle = world.command("ToggleDrawing")
+    seen = []
+    world.while_starting = lambda: seen.append(toggle.face.get("center"))
+    toggle.on_key_down()
+    assert seen == ["starting"]
+    assert toggle.face["center"] == ""
+
+
+def test_a_start_that_fails_shows_why_and_sends_nothing():
+    world = World()
+    world.state = Status(mode="stopped")
+    clear = world.command("Clear")
+    world.start_fail = GromitError("timeout")
+    clear.on_key_down()
+    assert world.runs == []
+    assert clear.face["center"] == "timeout"
+
+
+def test_starting_clears_an_error_face_still_on_the_key():
+    world = World()
+    world.state = Status(mode="stopped")
+    pen = world.pen(**RED)
+    world.fail = GromitError("timeout")
+    world.state = Status(mode="off")
+    pen.on_key_down()  # fails: red error face
+    world.state = Status(mode="stopped")
+    world.plugin.status.poll(force=True)
+    pen.on_key_down()  # starts Gromit; the stale red face must not stay behind "starting"
+    assert pen.face["bg"] != [120, 30, 30, 255]
+    assert pen.face["center"] == ""

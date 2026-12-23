@@ -19,6 +19,10 @@ The keys follow Gromit's state even when it changes elsewhere (hotkey, tray, con
 while a Gromit page is on screen the plugin asks `gromit-mpx --status` about once a second
 (about 30 ms each). While Gromit is not running, every key but Start is dimmed.
 
+You do not need to press Start first. Any key pressed while Gromit is not running starts it,
+shows **starting** until Gromit answers (about a second), and then does its own job: a pen
+key switches to that pen and starts drawing, Draw/Mouse switches to drawing, and so on.
+
 ## Requirements
 
 `--pen`, `--edit` and `--status` are added by the Gromit-MPX in this repository. Upstream
@@ -26,7 +30,7 @@ releases do not have them; there, pen keys show **too old** or do nothing, and t
 cannot show Gromit's state (Start/Quit then always offers Start). The other keys work with
 any Gromit-MPX.
 
-**Start** runs Gromit detached, so it keeps running after the key press. It still belongs to
+Gromit is started detached, so it keeps running after the key press. It still belongs to
 StreamController's process group, so quitting StreamController may end it too, depending on
 how StreamController was started. Start Gromit at login instead if you need it independent.
 
@@ -67,11 +71,11 @@ For a few seconds the key turns red and shows a reason:
 
 | Label | Meaning |
 |-------|---------|
-| not running | No Gromit-MPX instance is running |
+| not running | No Gromit-MPX instance is running (only seen if starting it did not help) |
 | too old | The executable does not know `--pen`/`--edit`; use a build from this repository |
 | not found | The configured executable does not exist |
 | bad pen | Gromit rejected the pen spec (should not happen; see the log) |
-| timeout | The running instance did not answer within 5 s |
+| timeout | The running instance did not answer within 5 s, or a started one not within 8 s |
 
 ## Development
 

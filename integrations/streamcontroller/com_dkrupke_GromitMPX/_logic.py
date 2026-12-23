@@ -170,7 +170,7 @@ class KeyFace:
     glyph: str
     caption: str
     tone: str = ""
-    dim: bool = False  # Gromit is not running, so the key would only report an error
+    dim: bool = False  # Gromit is not running; a press starts it before doing its job
 
 
 # The command keys whose face does not depend on the state, with their captions.
