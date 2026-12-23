@@ -1,0 +1,89 @@
+# What a change to the StreamController plugin (integrations/streamcontroller/)
+# has to pass: the pre-commit hooks, its tests and an audit of its lockfile.
+#
+# Created 2026-12-22 for this fork only. Upstream's ci.yml builds Gromit-MPX and
+# is left untouched; this workflow runs only when the plugin, this file or
+# .pre-commit-config.yaml change. Leave it out of any pull request to
+# bk138/gromit-mpx.
+#
+# .github/dependabot.yml raises uv.lock and the hook revs. It leaves out GitHub
+# Actions, which would also touch upstream's ci.yml, so the action pins below
+# are raised by hand.
+#
+# Actions are pinned to a commit, because a tag can be moved.
+#
+# The tests need neither StreamController, GTK nor a Gromit binary:
+# tests/harness.py stands in for StreamController's modules, and the client
+# tests run small shell scripts in Gromit's place. test_contract.py reads
+# src/penspec.{c,h} from this checkout.
+
+name: StreamController integration
+
+on:
+  pull_request:
+    paths:
+      - integrations/streamcontroller/**
+      - .github/workflows/streamcontroller-integration.yml
+      - .pre-commit-config.yaml
+  push:
+    paths:
+      - integrations/streamcontroller/**
+      - .github/workflows/streamcontroller-integration.yml
+      - .pre-commit-config.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: streamcontroller-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ruff, ty and zizmor, from .pre-commit-config.yaml, over every file. The hook
+  # is set up per clone and can be skipped; this cannot.
+  pre-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uvx pre-commit@4.7.0 run --all-files --show-diff-on-failure
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: integrations/streamcontroller
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked --python 3.12
+      - run: uv run --no-sync pytest -q
+
+  # Separate from the tests, because it can turn red without a change here: an
+  # advisory published this morning is not a fault in this afternoon's commit.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # CVE-2026-137940 (Pillow ImageMath divide by -1 crashes) has no fixed
+      # release yet. The plugin never calls ImageMath and opens no image it did
+      # not draw itself; Pillow here is the test environment's, StreamController
+      # brings its own. Drop the ignore once a fixed Pillow is out.
+      - run: |
+          uv export --project integrations/streamcontroller --locked --no-emit-project --all-groups \
+            --format requirements-txt --quiet --output-file "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit@2.10.1 -r "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes \
+            --ignore-vuln CVE-2026-137940

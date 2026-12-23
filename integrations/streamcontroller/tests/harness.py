@@ -107,16 +107,19 @@ class World:
         self.clock = Clock()
         self.plugin = FakePlugin(executable)
         self.runs: list[list[str]] = []
-        self.spawns: list[list[str]] = []
+        self.history: list[tuple[str, str]] = []  # ("start", exe) / ("run", option), in order
         self.fail = None  # exception the next client run raises
+        self.start_fail = None  # exception the next start raises
+        self.while_starting = None  # called while Gromit is starting, to look at the keys then
         self.state = Status(mode="off")  # what `--status` answers; running, not drawing
         self.polls = 0
         self.plugin.status = StatusPoller(fetch=self._fetch_status, run_async=self._run_now, clock=self.clock.monotonic)
-        vars(_base).update(time=self.clock, run_gromit=self._run_gromit, spawn_gromit=self._spawn_gromit)
-        vars(_base).update(run_async=self._run_now)
+        vars(_base).update(time=self.clock, run_gromit=self._run_gromit, start_gromit=self._start_gromit)
+        vars(_base).update(run_async=self._run_now, run_in_order=self._run_now)
 
     def _run_gromit(self, argv: list[str]) -> None:
         self.runs.append(argv)
+        self.history.append(("run", argv[-1]))
         if self.fail is not None:
             error, self.fail = self.fail, None
             raise error
@@ -132,11 +135,17 @@ class World:
         self.state = Status(**fields)
         self.plugin.status.poll(force=True)
 
-    def _spawn_gromit(self, argv: list[str]) -> None:
-        self.spawns.append(argv)
-        if self.fail is not None:
-            error, self.fail = self.fail, None
+    def _start_gromit(self, executable: str) -> None:
+        """Stands in for _gromit.start_gromit: Gromit is up (mode "off") once it returns."""
+        from com_dkrupke_GromitMPX._logic import Status
+
+        self.history.append(("start", executable))
+        if self.while_starting is not None:
+            self.while_starting()
+        if self.start_fail is not None:
+            error, self.start_fail = self.start_fail, None
             raise error
+        self.state = Status(mode="off")
 
     @staticmethod
     def _run_now(func, on_done=None) -> None:

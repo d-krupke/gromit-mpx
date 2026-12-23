@@ -1,5 +1,6 @@
 # pyproject.toml — tooling config only (the plugin itself is loaded by StreamController, not
-# installed). The `dev` group is what tests and ty need: `uv run pytest`, `uvx ty check`.
+# installed). The `dev` group is what tests and ty need: `uv run pytest`. ruff and ty run
+# from the repository's .pre-commit-config.yaml, which pins their versions.
 [project]
 name = "gromit-mpx-streamcontroller"
 version = "0.0.0"
