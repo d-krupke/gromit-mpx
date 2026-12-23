@@ -7,15 +7,15 @@
 # (_logic.key_face): toggles show the current mode and light up while it is on, Power is
 # Start while Gromit is stopped and Quit while it runs, and the rest dim while Gromit is not
 # running. Created 2026-12-18. Since 2026-12-23 a press while Gromit is stopped starts it
-# first and then does what the key says (_base.GromitKey._run): dim means "not running yet",
-# not "will fail".
+# first and then does what the key says (_base.GromitKey._run; which keys send their option
+# after starting is _logic.if_stopped): dim means "not running yet", not "will fail".
 #
 # When to change: to add a command, add it to _logic.COMMANDS and _logic.key_face, give it a
 # glyph in _face.command_face, subclass GromitCommand here and list it in COMMAND_ACTIONS.
 
 from ._base import GromitKey
 from ._face import command_face, tone_background
-from ._logic import KeyFace, command_argv, key_face
+from ._logic import KeyFace, command_argv, if_stopped, key_face
 
 
 class GromitCommand(GromitKey):
@@ -26,7 +26,7 @@ class GromitCommand(GromitKey):
         self._painted: KeyFace | None = None  # last face drawn, so ticks repaint on change only
 
     def on_key_down(self) -> None:
-        self._run(command_argv(self._executable(), self.COMMAND))
+        self._run(command_argv(self._executable(), self.COMMAND), if_stopped=if_stopped(self.COMMAND))
 
     def _paint(self, force: bool) -> None:
         face = key_face(self.COMMAND, self.plugin_base.status.current)
@@ -45,7 +45,7 @@ class Power(GromitCommand):
 
     def on_key_down(self) -> None:
         if self.plugin_base.status.current.running:
-            self._run(command_argv(self._executable(), "quit"))
+            self._run(command_argv(self._executable(), "quit"), if_stopped=if_stopped("quit"))
         else:
             self._start()  # harmless if an instance runs after all: start_gromit asks first
 

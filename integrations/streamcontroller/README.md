@@ -19,9 +19,11 @@ The keys follow Gromit's state even when it changes elsewhere (hotkey, tray, con
 while a Gromit page is on screen the plugin asks `gromit-mpx --status` about once a second
 (about 30 ms each). While Gromit is not running, every key but Start is dimmed.
 
-You do not need to press Start first. Any key pressed while Gromit is not running starts it,
-shows **starting** until Gromit answers (about a second), and then does its own job: a pen
-key switches to that pen and starts drawing, Draw/Mouse switches to drawing, and so on.
+You do not need to press Start first. Any key pressed while Gromit is not running starts it
+and shows **starting** until Gromit answers (about a second). Pen keys, Draw/Mouse and Edit
+Pen then do their own job, so a pen key switches to that pen and starts drawing. Undo, Redo,
+Clear and Show/Hide only start Gromit: on a fresh, empty Gromit they would do nothing, or
+hide it again at once. Keys pressed while Gromit starts reach it in the order pressed.
 
 ## Requirements
 

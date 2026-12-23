@@ -10,11 +10,17 @@
 # Starting is the exception: `gromit-mpx` without options becomes the main instance and keeps
 # running, so start_gromit launches it detached and returns once `--status` says it runs. Any
 # key uses it when Gromit is not running (then sends its own option), not only Start.
+#
+# Key presses run through run_in_order, one worker in press order, so a pen pressed before
+# Draw/Mouse reaches Gromit first even when both wait for it to start. Status polls run
+# beside them (run_async).
 
+import queue
 import subprocess
 import tempfile
 import threading
 import time
+import traceback
 
 from ._logic import Status, failure_label, parse_status, start_argv, status_argv
 
@@ -102,6 +108,9 @@ def start_gromit(executable: str) -> None:
                     return
                 if status.mode == "unknown" and (returncode == 0 or elapsed >= STARTUP_GRACE):
                     return  # a Gromit without --status: it exited for a running one, or it lives
+                if returncode == 0:  # it exited, yet nothing runs: it gave up without starting
+                    err.seek(0)
+                    raise GromitError("error", err.read().strip() or f"{executable} exited without starting")
                 if elapsed >= READY_TIMEOUT:
                     raise GromitError("timeout", f"{executable} started but did not answer within {READY_TIMEOUT}s")
                 time.sleep(READY_POLL)
@@ -109,14 +118,39 @@ def start_gromit(executable: str) -> None:
 
 def run_async(func, on_done=None) -> None:
     """Run `func()` on a daemon thread; call on_done(result, error) when it finishes."""
+    threading.Thread(target=_call, args=(func, on_done), name="gromit-client", daemon=True).start()
 
-    def _worker() -> None:
-        result, error = None, None
+
+_presses: queue.SimpleQueue = queue.SimpleQueue()
+_presses_lock = threading.Lock()
+_presses_worker: threading.Thread | None = None
+
+
+def run_in_order(func, on_done=None) -> None:
+    """Like run_async, but one at a time in the order called: key presses reach Gromit in
+    the order they were made, also when some of them wait for Gromit to start."""
+    global _presses_worker
+    _presses.put((func, on_done))
+    with _presses_lock:
+        if _presses_worker is None or not _presses_worker.is_alive():
+            _presses_worker = threading.Thread(target=_drain_presses, name="gromit-presses", daemon=True)
+            _presses_worker.start()
+
+
+def _drain_presses() -> None:
+    while True:
+        func, on_done = _presses.get()
+        _call(func, on_done)
+
+
+def _call(func, on_done) -> None:
+    result, error = None, None
+    try:
+        result = func()
+    except Exception as exc:  # noqa: BLE001 — surface any failure to the callback
+        error = exc
+    if on_done is not None:
         try:
-            result = func()
-        except Exception as exc:  # noqa: BLE001 — surface any failure to the callback
-            error = exc
-        if on_done is not None:
             on_done(result, error)
-
-    threading.Thread(target=_worker, name="gromit-client", daemon=True).start()
+        except Exception:  # noqa: BLE001 — a broken callback must not end the press worker
+            traceback.print_exc()

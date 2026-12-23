@@ -1,0 +1,34 @@
+# Which dependency updates of the StreamController plugin arrive as pull requests.
+#
+# Created 2026-12-23 for this fork only, like the plugin's workflow and
+# .pre-commit-config.yaml; leave it out of any pull request to bk138/gromit-mpx.
+# Security fixes are switched on in the repository settings and open as soon as
+# GitHub knows of one; this file adds one combined pull request a month for the
+# rest. CI (.github/workflows/streamcontroller-integration.yml) checks it.
+#
+# Major versions are included; read the changelog before merging one. `cooldown`
+# waits a week, because a hijacked release is usually found and pulled within
+# days. GitHub Actions are left out: that would also update upstream's ci.yml.
+
+version: 2
+
+multi-ecosystem-groups:
+  monthly:
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Berlin
+
+updates:
+  - package-ecosystem: uv
+    directory: /integrations/streamcontroller
+    multi-ecosystem-group: monthly
+    patterns: ["*"]
+    cooldown: { default-days: 7 }
+
+  # ruff, ty and zizmor: their versions are in .pre-commit-config.yaml only.
+  - package-ecosystem: pre-commit
+    directory: /
+    multi-ecosystem-group: monthly
+    patterns: ["*"]
+    cooldown: { default-days: 7 }

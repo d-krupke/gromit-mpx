@@ -115,7 +115,7 @@ class World:
         self.polls = 0
         self.plugin.status = StatusPoller(fetch=self._fetch_status, run_async=self._run_now, clock=self.clock.monotonic)
         vars(_base).update(time=self.clock, run_gromit=self._run_gromit, start_gromit=self._start_gromit)
-        vars(_base).update(run_async=self._run_now)
+        vars(_base).update(run_async=self._run_now, run_in_order=self._run_now)
 
     def _run_gromit(self, argv: list[str]) -> None:
         self.runs.append(argv)

@@ -89,7 +89,7 @@ def test_editing_the_settings_repaints_the_key():
 
 
 def test_power_starts_a_stopped_gromit_and_sends_nothing_else():
-    # The main instance keeps running, so Start must not go through the waiting client runner.
+    # Start launches Gromit and waits until it answers, so the face shows Quit at once.
     world = World()
     world.state = Status(mode="stopped")
     key = world.command("Power")
@@ -225,11 +225,47 @@ def test_gromit_gone_since_the_last_poll_is_started_and_the_press_sent_again():
     # The deck still believes Gromit runs (it quit less than a second ago), so the press goes
     # out, comes back "not running", and is sent once more after starting Gromit.
     world = World()
-    undo = world.command("Undo")
+    toggle = world.command("ToggleDrawing")
     world.fail = GromitError("not running")
-    undo.on_key_down()
-    assert world.history == [("run", "--undo"), ("start", "/opt/gromit-mpx"), ("run", "--undo")]
-    assert undo.face.get("center", "") == ""
+    toggle.on_key_down()
+    assert world.history == [("run", "--toggle"), ("start", "/opt/gromit-mpx"), ("run", "--toggle")]
+    assert toggle.face.get("center", "") == ""
+
+
+def test_keys_pointless_on_a_fresh_gromit_only_start_it():
+    # Show/Hide would hide the Gromit it just started; Clear/Undo/Redo have nothing to act on.
+    world = World()
+    world.state = Status(mode="stopped")
+    for name in ("ToggleVisibility", "Clear", "Undo", "Redo"):
+        world.state = Status(mode="stopped")
+        world.plugin.status.poll(force=True)
+        key = world.command(name)
+        world.history.clear()
+        key.on_key_down()
+        assert world.history == [("start", "/opt/gromit-mpx")], name
+        assert key.face.get("center", "") == ""
+
+
+def test_quit_after_gromit_already_stopped_does_not_start_it():
+    # Quit from the tray, then Quit on the deck before it noticed: nothing to do, no error,
+    # and above all no Gromit popping up only to be quit again.
+    world = World()
+    power = world.command("Power")
+    world.fail = GromitError("not running")
+    power.on_key_down()
+    assert world.history == [("run", "--quit")]
+    assert power.face.get("center", "") == ""
+
+
+def test_a_started_gromit_that_still_says_not_running_shows_it():
+    # Started and answering --status, yet the option is refused: say so instead of looping.
+    world = World()
+    world.state = Status(mode="stopped")
+    toggle = world.command("ToggleDrawing")
+    world.while_starting = lambda: setattr(world, "fail", GromitError("not running"))
+    toggle.on_key_down()
+    assert world.history == [("start", "/opt/gromit-mpx"), ("run", "--toggle")]
+    assert toggle.face["center"] == "not running"
 
 
 def test_other_failures_do_not_start_gromit():

@@ -7,11 +7,12 @@
 
 import stat
 import threading
+import time
 
 import pytest
 
 from com_dkrupke_GromitMPX import _gromit
-from com_dkrupke_GromitMPX._gromit import GromitError, fetch_status, run_gromit, start_gromit
+from com_dkrupke_GromitMPX._gromit import GromitError, fetch_status, run_gromit, run_in_order, start_gromit
 from com_dkrupke_GromitMPX._logic import Status
 
 
@@ -137,6 +138,44 @@ def test_start_with_a_gromit_without_status_already_running(tmp_path):
     # The upstream launch exits 0 because an instance runs; that must not wait for a timeout.
     start_gromit(fake_gromit(tmp_path, "exit 0", status="exit 1"))
     assert launches(tmp_path) == 1
+
+
+def test_start_reports_a_gromit_that_exits_without_starting(tmp_path, monkeypatch):
+    # Exit 0 while --status still says stopped: it gave up (e.g. no display). Report its
+    # stderr at once instead of waiting out READY_TIMEOUT and saying "timeout".
+    monkeypatch.setattr(_gromit, "READY_TIMEOUT", 30)
+    began = time.monotonic()
+    with pytest.raises(GromitError) as info:
+        start_gromit(fake_gromit(tmp_path, "echo 'cannot open display' >&2; exit 0"))
+    assert time.monotonic() - began < 5
+    assert "cannot open display" in str(info.value)
+
+
+def test_presses_run_in_the_order_they_came():
+    # A pen pressed, then Draw/Mouse, both while Gromit starts: Gromit must get them in
+    # that order, or the toggle lands first and the pen's draw mode undoes it.
+    order, finished = [], threading.Event()
+
+    def slow() -> None:
+        time.sleep(0.2)
+        order.append("pen")
+
+    run_in_order(slow)
+    run_in_order(lambda: order.append("toggle"), on_done=lambda *_: finished.set())
+    assert finished.wait(5)
+    assert order == ["pen", "toggle"]
+
+
+def test_a_failing_press_does_not_hold_up_the_next():
+    errors, finished = [], threading.Event()
+
+    def broken() -> None:
+        raise GromitError("timeout")
+
+    run_in_order(broken, on_done=lambda _r, error: errors.append(error))
+    run_in_order(lambda: None, on_done=lambda *_: finished.set())
+    assert finished.wait(5)
+    assert [e.label for e in errors] == ["timeout"]
 
 
 def test_fetch_status_reads_the_line(tmp_path):

@@ -6,9 +6,9 @@
 # .pre-commit-config.yaml change. Leave it out of any pull request to
 # bk138/gromit-mpx.
 #
-# No .github/dependabot.yml goes with it: Dependabot reads its config only from
-# the default branch, and here that is master, which mirrors upstream. So the
-# action pins, the hook revs and uv.lock are raised by hand.
+# .github/dependabot.yml raises uv.lock and the hook revs. It leaves out GitHub
+# Actions, which would also touch upstream's ci.yml, so the action pins below
+# are raised by hand.
 #
 # Actions are pinned to a commit, because a tag can be moved.
 #

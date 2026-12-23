@@ -34,6 +34,27 @@ COMMANDS = {
 }
 
 
+# What a press does while Gromit is not running (a pen key always starts, then sends).
+START_THEN_SEND, START_ONLY, NOTHING = "start, then send", "start", "nothing"
+_IF_STOPPED = {
+    "toggle": START_THEN_SEND,
+    "edit": START_THEN_SEND,
+    # On a fresh, empty, visible Gromit these would do nothing, or hide it again at once.
+    "undo": START_ONLY,
+    "redo": START_ONLY,
+    "clear": START_ONLY,
+    "visibility": START_ONLY,
+    "quit": NOTHING,  # already done
+}
+
+
+def if_stopped(command: str) -> str:
+    """What pressing `command` does while Gromit is not running: START_THEN_SEND, ...ONLY, NOTHING."""
+    if command not in _IF_STOPPED:
+        raise ValueError(f"unknown Gromit command: {command!r}")
+    return _IF_STOPPED[command]
+
+
 @dataclass(frozen=True)
 class Pen:
     """One preset as it is sent to Gromit. `draw`: enter Draw mode after switching."""

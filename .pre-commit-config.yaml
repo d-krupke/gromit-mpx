@@ -9,9 +9,8 @@
 #   uv tool install pre-commit && pre-commit install
 #
 # pre-commit installs ruff, ty and zizmor itself, at the `rev` given here; this
-# file is the one place their versions are written. Dependabot cannot raise them
-# on this branch (see the workflow's header), so raise them by hand. The tests
-# are not here; CI runs them.
+# file is the one place their versions are written, and Dependabot raises them
+# (.github/dependabot.yml). The tests are not here; CI runs them.
 
 minimum_pre_commit_version: 4.4.0 # the same floor as the owner's other repositories
 

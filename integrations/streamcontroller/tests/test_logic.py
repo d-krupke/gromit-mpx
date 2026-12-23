@@ -14,6 +14,7 @@ from com_dkrupke_GromitMPX._logic import (
     Status,
     command_argv,
     failure_label,
+    if_stopped,
     key_face,
     parse_hex,
     parse_status,
@@ -157,3 +158,15 @@ def test_keys_dim_only_when_gromit_is_known_to_be_stopped():
 def test_key_face_rejects_unknown_commands():
     with pytest.raises(ValueError):
         key_face("selfdestruct", Status())
+
+
+def test_a_stopped_gromit_is_started_and_given_only_options_that_mean_something_then():
+    # Drawing and the panel are what one wanted Gromit for, so they follow the start. On a
+    # fresh, empty, visible Gromit, undo/redo/clear would do nothing and visibility would
+    # hide it at once: those keys only start it. Quitting a stopped Gromit is already done.
+    assert if_stopped("toggle") == if_stopped("edit") == "start, then send"
+    for command in ("undo", "redo", "clear", "visibility"):
+        assert if_stopped(command) == "start"
+    assert if_stopped("quit") == "nothing"
+    with pytest.raises(ValueError):
+        if_stopped("rm -rf")

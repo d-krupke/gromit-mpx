@@ -15,8 +15,8 @@ import time
 from loguru import logger
 from src.backend.PluginManager.ActionBase import ActionBase
 
-from ._gromit import GromitError, run_async, run_gromit, start_gromit
-from ._logic import resolve_executable
+from ._gromit import GromitError, run_gromit, run_in_order, start_gromit
+from ._logic import NOTHING, START_THEN_SEND, resolve_executable
 
 ERROR_HOLD = 4.0  # seconds an error face stays before the normal face returns
 _BG_ERROR = [120, 30, 30, 255]
@@ -71,11 +71,12 @@ class GromitKey(ActionBase):
     def _executable(self) -> str:
         return resolve_executable((self.plugin_base.get_settings() or {}).get("executable"))
 
-    def _run(self, argv: list[str], on_success=None) -> None:
-        """Send a client option off the UI thread, starting Gromit first if it is not running.
+    def _run(self, argv: list[str], on_success=None, if_stopped: str = START_THEN_SEND) -> None:
+        """Send a client option off the UI thread; `if_stopped` (_logic.if_stopped) says what
+        to do instead while Gromit is not running: start it, then send; only start it; nothing.
 
-        Gromit last seen stopped: start it, then send. Otherwise send at once, and only if
-        that answers "not running" (Gromit quit since the last poll) start it and send again.
+        Gromit last seen stopped: act on that at once. Otherwise send, and only if that
+        answers "not running" (Gromit quit since the last poll) act on `if_stopped`.
         """
         believed_stopped = self.plugin_base.status.current.mode == "stopped"
 
@@ -87,8 +88,11 @@ class GromitKey(ActionBase):
                 except GromitError as error:
                     if error.label != "not running":
                         raise
+            if if_stopped == NOTHING:
+                return  # e.g. quit: already done
             self._start_gromit(argv[0])
-            run_gromit(argv)
+            if if_stopped == START_THEN_SEND:
+                run_gromit(argv)
 
         self._press(press, argv[1:], on_success)
 
@@ -118,7 +122,7 @@ class GromitKey(ActionBase):
             logger.error(f"[gromit] {what} failed ({label}): {error}")
             self._show_error(label)
 
-        run_async(work, on_done=done)
+        run_in_order(work, on_done=done)  # presses reach Gromit in the order they were made
 
     # --- notices: starting, error ------------------------------------------
 
